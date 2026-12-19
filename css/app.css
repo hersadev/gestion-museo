@@ -2,7 +2,7 @@
   --fondo: #f6f3ee; --superficie: #fff; --superficie-2: #faf8f4;
   --tinta: #23201c; --tinta-2: #62594f; --borde: #e0d9ce; --borde-fuerte: #b9afa1;
   --acento: #8f3a25; --acento-fuerte: #742d1b; --sobre-acento: #fff; --acento-suave: #f5e6df;
-  --ok: #1f6b45; --ok-suave: #e2f1e8; --aviso: #7a5200; --aviso-suave: #fbefd2; --error: #a3261e; --error-suave: #fbe6e3;
+  --ok: #1f6b45; --ok-suave: #e2f1e8; --aviso: #7a5200; --aviso-suave: #fbefd2; --error: #a3261e; --error-suave: #fbe6e3; --sobre-error: #fff;
   --radio: 8px; --sombra: 0 1px 2px rgb(40 30 20 / .06);
   color-scheme: light;
 }
@@ -11,7 +11,7 @@
     --fondo: #171513; --superficie: #211e1b; --superficie-2: #1b1917;
     --tinta: #efe9e1; --tinta-2: #ada397; --borde: #37322d; --borde-fuerte: #5a524a;
     --acento: #e59a7f; --acento-fuerte: #f0b29c; --sobre-acento: #2a120a; --acento-suave: #3a251d;
-    --ok: #7fd0a2; --ok-suave: #1c3327; --aviso: #ecc566; --aviso-suave: #3a2f12; --error: #f19a91; --error-suave: #3d1e1b;
+    --ok: #7fd0a2; --ok-suave: #1c3327; --aviso: #ecc566; --aviso-suave: #3a2f12; --error: #f19a91; --error-suave: #3d1e1b; --sobre-error: #2a0f0c;
     --sombra: none; color-scheme: dark;
   }
 }
@@ -202,7 +202,7 @@ dialog.modal::backdrop { background: rgb(20 15 10 / .45); }
 details ul { margin: 6px 0 0; padding-left: 20px; font-size: .875rem; max-height: 180px; overflow-y: auto; }
 .toasts { position: fixed; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 100; max-width: min(420px, calc(100vw - 32px)); }
 .toast { background: var(--tinta); color: var(--fondo); padding: 10px 14px; border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .2); }
-.toast.error { background: var(--error); color: #fff; }
+.toast.error { background: var(--error); color: var(--sobre-error); }
 
 /* ---------- pantallas pequeñas ---------- */
 @media (max-width: 900px) {
@@ -328,7 +328,11 @@ details.plegable .form { margin-top: 10px; }
 }
 
 @media print {
-  .superior, .cabecera-acciones, .no-imprimir, .toasts { display: none !important; }
+  .superior, .no-imprimir, .toasts { display: none !important; }
+  /* De los controles de la cabecera solo se imprime el mes que se está viendo («Noviembre 2026»). */
+  .cabecera-acciones > :not(.selector-mes), .selector-mes > :not(strong) { display: none !important; }
+  .selector-mes { border: 0; padding: 0; }
+  .selector-mes strong { font-size: 1.1rem; }
   #app { display: block; }
   #principal { padding: 0; max-width: none; }
   body { background: #fff; }

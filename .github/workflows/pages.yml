@@ -1,0 +1,44 @@
+# Publica la web en GitHub Pages. Añade ?v=<commit> a la hoja de estilos y a cada módulo JS
+# para que, tras cada publicación, el navegador no siga usando archivos antiguos de su caché
+# (GitHub Pages deja que los guarde 10 minutos y no se puede cambiar).
+name: Publicar en Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar la web con versión
+        run: |
+          V="${GITHUB_SHA::7}"
+          mkdir _site
+          cp -R index.html .nojekyll css js vendor _site/
+          sed -i -E "s#(href=\"css/app\.css)\"#\1?v=$V\"#; s#(src=\"js/app\.js)\"#\1?v=$V\"#" _site/index.html
+          find _site/js -name '*.js' -exec sed -i -E "s#(from '\.\.?/[^'?]+\.js)'#\1?v=$V'#g" {} +
+          grep -q "app.js?v=$V" _site/index.html
+          ! grep -rnE "from '\.\.?/[^']+\.js'" _site/js
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: despliegue
+        uses: actions/deploy-pages@v4

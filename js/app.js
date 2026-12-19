@@ -10,12 +10,13 @@ import * as reservas from './views/reservas.js';
 import * as talleres from './views/talleres.js';
 import * as auditorio from './views/auditorio.js';
 import * as planning from './views/planning.js';
+import * as incidencias from './views/incidencias.js';
 import * as estadisticas from './views/estadisticas.js';
 import * as ajustes from './views/ajustes.js';
 
 const VISTAS = [
   ['inicio', 'Inicio', inicio], ['visitantes', 'Visitantes', visitantes], ['estadisticas', 'Estadísticas', estadisticas],
-  ['reservas', 'Reservas', reservas], ['talleres', 'Talleres', talleres], ['auditorio', 'Auditorio', auditorio], ['planning', 'Planning', planning], ['ajustes', 'Ajustes', ajustes],
+  ['reservas', 'Reservas', reservas], ['talleres', 'Talleres', talleres], ['auditorio', 'Auditorio', auditorio], ['planning', 'Planning', planning], ['incidencias', 'Incidencias', incidencias], ['ajustes', 'Ajustes', ajustes],
 ];
 
 const cfg = leerConfig();

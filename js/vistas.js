@@ -12,6 +12,9 @@ export const BORRADO = '(borrado)';
 export const letra = (i) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
 
 const TURNOS = [['M', 'Mañana'], ['T', 'Tarde']];
+const SI_NO = [['si', 'Sí'], ['no', 'No']];
+// Cuántas filas del mes tienen ese valor en esa columna.
+const cuantas = (columna, valor) => `SUM((${columna} = ${texto(valor)}) * 1)`;
 
 // columnas: [título, campo, códigos?, varios códigos separados por comas?]. La primera siempre es la fecha.
 // orden: campos por los que se ordena dentro de cada día. resumen(c): texto del título del mes; c(campo) es esa
@@ -46,6 +49,13 @@ export const VISTAS = [
     // Horas del mes y de cada persona (los días marcados como CERRADO no son de nadie).
     resumen: (c) => `LET(pers, ${c('persona')}, hs, ${c('horas')}, SUM(hs) & " h en total" & IFERROR(" · " & TEXTJOIN(" · ", TRUE, `
       + `MAP(UNIQUE(FILTER(pers, pers <> "", pers <> "CERRADO")), LAMBDA(quien, quien & " " & SUM(FILTER(hs, pers = quien)) & " h")))))`,
+  },
+  {
+    hoja: 'Incidencias por mes', col: 'incidencias',
+    columnas: [['Fecha', 'fecha'], ['Detectada por', 'detecta'], ['Dónde', 'lugar'], ['Qué ha pasado', 'descripcion'],
+      ['¿Se siguió el cumplimiento?', 'cumplimiento', SI_NO], ['¿Se hizo foto?', 'foto', SI_NO]],
+    orden: ['detecta'],
+    resumen: (c) => `${plural('ROWS(bloque)', 'incidencia')} & " · " & ${cuantas(c('cumplimiento'), 'No')} & " sin cumplimiento · " & ${cuantas(c('foto'), 'No')} & " sin foto"`,
   },
 ];
 

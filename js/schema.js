@@ -37,6 +37,12 @@ export const COLECCIONES = {
     campos: ['id', 'fecha', 'turno', 'persona', 'horas', 'nota'],
     numericos: ['horas'],
   },
+  incidencias: {
+    hoja: 'Incidencias',
+    // detecta: quién la ha detectado · lugar: dónde · cumplimiento y foto: si / no
+    campos: ['id', 'fecha', 'detecta', 'lugar', 'descripcion', 'cumplimiento', 'foto'],
+    numericos: [],
+  },
 };
 
 // Códigos de la hoja de Datos Estadísticos, en el orden en que aparecen en el informe.

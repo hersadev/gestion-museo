@@ -10,6 +10,7 @@ Aplicación web para llevar desde un mismo sitio lo que hasta ahora estaba en cu
 | **Talleres** | las listas de inscritos de `Reservas` | Talleres con plazas, acompañantes (talleres familiares) e inscripción; el día del taller se pasa lista y quienes vienen se apuntan solos en Visitantes. |
 | **Auditorio** | `AUDITORIO` | Actos del auditorio y nº de asistentes. |
 | **Planning** | `PLANNING MUDEM` | Turnos de mañana y tarde, y horas por persona. |
+| **Incidencias** | — | Incidencias de cada mes: día, quién la detectó, dónde, qué ha pasado, si se ha seguido el cumplimiento y si se ha hecho foto. |
 
 Es una web estática (HTML + JavaScript, sin servidor ni compilación), pensada para alojarse en GitHub Pages.
 Los datos **no** están en la web: se guardan en una hoja de cálculo de Google Drive a la que solo accede quien
@@ -30,7 +31,7 @@ Antes de guardar nada se muestra un resumen con los avisos de lo que no se ha po
 
 ## Cómo se guardan los datos en Drive
 
-Una sola hoja de cálculo con una pestaña por sección (`Visitantes`, `Reservas`, `Inscritos`, `Auditorio`, `Equipo`, `Planning`).
+Una sola hoja de cálculo con una pestaña por sección (`Visitantes`, `Reservas`, `Inscritos`, `Auditorio`, `Equipo`, `Planning`, `Incidencias`).
 En `Equipo` están los nombres del equipo y su color en el planning; se cambian desde **Ajustes → Equipo** (mientras esté
 vacía se usan los nombres de `js/config.js`).
 Los talleres son filas de `Reservas` (tipo `TALLER`, con plazas) y sus inscripciones están en `Inscritos`. Los registros
@@ -42,10 +43,11 @@ abierta en algún ordenador (la app localiza cada registro por su número de fil
 
 ### Pestañas para leer en Drive
 
-Delante de las de datos están **Visitantes por mes**, **Reservas por mes**, **Auditorio por mes** y **Planning por mes**,
+Delante de las de datos están **Visitantes por mes**, **Reservas por mes**, **Auditorio por mes**, **Planning por mes** e
+**Incidencias por mes**,
 pensadas para quien abra la hoja en Drive. Cada una muestra los registros de su sección ordenados: el mes más
 reciente arriba, cada mes con una fila de título y sus totales (visitantes y registros, reservas y asistentes, actos,
-horas de cada persona), los días en orden y los códigos con su nombre (`P` → Presencial, `VG` → Visita guiada…).
+horas de cada persona, incidencias sin cumplimiento o sin foto), los días en orden y los códigos con su nombre (`P` → Presencial, `VG` → Visita guiada…).
 
 Son de solo lectura: las calcula una fórmula a partir de las pestañas de datos, sin copiar ni mover nada, así que se
 ponen al día solas. Si se intenta escribir en ellas, Google avisa. La app las crea si faltan y vuelve a escribir sus

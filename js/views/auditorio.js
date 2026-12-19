@@ -11,7 +11,7 @@ function editar(ctx, acto) {
     { k: 'hora', etiqueta: 'Hora', ancho: 1, ayuda: '18:30' },
     { k: 'turno', etiqueta: 'Turno', tipo: 'botones', opciones: Object.entries(TURNOS), ancho: 2, inicial: 'T' },
     { k: 'actividad', etiqueta: 'Actividad', ancho: 4, obligatorio: true },
-    { k: 'asistentes', etiqueta: 'Nº de asistentes', tipo: 'number', min: 0, ancho: 1 },
+    { k: 'asistentes', etiqueta: 'Nº de asistentes', tipo: 'number', min: 0, entero: true, ancho: 1 },
     { k: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: [['previsto', 'Previsto'], ['realizado', 'Realizado'], ['cancelado', 'Cancelado']], ancho: 1, inicial: 'previsto' },
   ], acto);
   const hora = f.control('hora');

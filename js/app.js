@@ -25,7 +25,7 @@ let google = null, principal = null, indicador = null, aviso = null;
 
 const ctx = {
   cfg, almacen: null, modo: 'local',
-  estado: { anio: hoy.y, mes: hoy.m, dia: hoyISO() },
+  estado: { anio: hoy.y, mes: hoy.m, dia: null }, // dia null = hoy
   ir: (ruta) => { if (location.hash === `#${ruta}`) redibujar(); else location.hash = ruta; },
   redibujar: () => redibujar(),
   mostrarTexto: (titulo, texto) => modal({ titulo, ancho: 720, contenido: h('textarea', { class: 'texto-largo', readonly: true, rows: 22 }, texto) }),

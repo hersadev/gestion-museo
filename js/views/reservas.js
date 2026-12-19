@@ -22,8 +22,8 @@ function campos(ctx) {
     { k: 'contacto', etiqueta: 'Persona de contacto', ancho: 2 },
     { k: 'telefono', etiqueta: 'Teléfono', tipo: 'tel', ancho: 1 },
     { k: 'email', etiqueta: 'E-mail', tipo: 'email', ancho: 1 },
-    { k: 'previstos', etiqueta: 'Participantes previstos', tipo: 'number', min: 0, ancho: 1 },
-    { k: 'reales', etiqueta: 'Participantes reales', tipo: 'number', min: 0, ancho: 1 },
+    { k: 'previstos', etiqueta: 'Participantes previstos', tipo: 'number', min: 0, entero: true, ancho: 1 },
+    { k: 'reales', etiqueta: 'Participantes reales', tipo: 'number', min: 0, entero: true, ancho: 1 },
     { k: 'atendio', etiqueta: 'Atendió la reserva', lista: equipo, ancho: 1 },
     { k: 'guia', etiqueta: 'Quién hace la visita', lista: equipo, ancho: 1 },
     { k: 'observaciones', etiqueta: 'Observaciones', tipo: 'textarea', ancho: 4 },
@@ -38,17 +38,22 @@ function seccionInscritos(ctx, reserva, alCambiar) {
     const suma = (k) => lista.reduce((s, i) => s + num(i[k]), 0);
     const f = formulario([
       { k: 'nombre', etiqueta: 'Nombre', ancho: 2, obligatorio: true },
-      { k: 'ninos', etiqueta: 'Niños', tipo: 'number', min: 0, ancho: 1 },
-      { k: 'adultos', etiqueta: 'Adultos', tipo: 'number', min: 0, ancho: 1 },
+      { k: 'ninos', etiqueta: 'Niños', tipo: 'number', min: 0, entero: true, ancho: 1 },
+      { k: 'adultos', etiqueta: 'Adultos', tipo: 'number', min: 0, entero: true, ancho: 1 },
       { k: 'contacto', etiqueta: 'Teléfono o correo', ancho: 2 },
       { k: 'notas', etiqueta: 'Notas (edades…)', ancho: 2 },
     ]);
     const anadir = async () => {
-      if (f.validar()) return f.control('nombre').focus();
+      const e = f.validar();
+      if (e) { f.control('nombre').setCustomValidity(e); f.control('nombre').reportValidity(); f.control('nombre').setCustomValidity(''); return; }
       if (await intentar(() => ctx.almacen.crear('inscritos', { ...f.leer(), reservaId: reserva.id }))) { pintar(); alCambiar(); }
     };
     const asistencia = (i) => h('input', { type: 'number', min: 0, class: 'mini', value: i.asistentes, 'aria-label': `Asistentes de ${i.nombre}`,
-      onchange: (e) => intentar(() => ctx.almacen.actualizar('inscritos', i.id, { asistentes: e.target.value === '' ? '' : Number(e.target.value) })).then(() => { pintar(); alCambiar(); }) });
+      onchange: (e) => {
+        const x = e.target.value === '' ? '' : Number(e.target.value);
+        if (x !== '' && !(Number.isInteger(x) && x >= 0)) { e.target.value = i.asistentes; return; }
+        intentar(() => ctx.almacen.actualizar('inscritos', i.id, { asistentes: x })).then(() => { pintar(); alCambiar(); });
+      } });
     const quitar = (i) => h('button', { class: 'icono', type: 'button', 'aria-label': `Quitar a ${i.nombre}`, onclick: async () => {
       if (await confirmar(`¿Quitar a ${i.nombre} de la lista?`, 'Quitar') && await intentar(() => ctx.almacen.borrar('inscritos', i.id))) { pintar(); alCambiar(); } } }, '✕');
     caja.replaceChildren(
@@ -78,10 +83,10 @@ function editar(ctx, reserva) {
   const borrar = async () => {
     if (!await confirmar('¿Eliminar esta reserva y su lista de inscritos?')) return;
     m.cerrar();
-    intentar(async () => {
-      for (const i of ctx.almacen.lista('inscritos').filter((x) => x.reservaId === reserva.id)) await ctx.almacen.borrar('inscritos', i.id);
+    intentar(() => ctx.almacen.lote(async () => {
+      await ctx.almacen.borrarVarios('inscritos', ctx.almacen.lista('inscritos').filter((x) => x.reservaId === reserva.id).map((i) => i.id));
       await ctx.almacen.borrar('reservas', reserva.id);
-    }, 'Reserva eliminada');
+    }), 'Reserva eliminada');
   };
   const m = modal({
     titulo: nueva ? 'Nueva reserva' : `${reserva.tipo || 'Reserva'} · ${fechaLarga(reserva.fecha)}`, ancho: 760,

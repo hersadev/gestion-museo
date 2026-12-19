@@ -67,7 +67,7 @@ export function confirmar(mensaje, textoSi = 'Eliminar') {
 let nForm = 0;
 /**
  * Formulario a partir de una lista de campos:
- *   { k, etiqueta, tipo: 'text'|'number'|'date'|'time'|'email'|'tel'|'textarea'|'select'|'botones', opciones: [[valor, texto]], lista: [...], ancho: 1..4, min, obligatorio }
+ *   { k, etiqueta, tipo: 'text'|'number'|'date'|'time'|'email'|'tel'|'textarea'|'select'|'botones', opciones: [[valor, texto]], lista: [...], ancho: 1..4, min, max, entero, obligatorio }
  * Devuelve { el, leer(), poner(k, v), control(k), validar() }.
  */
 export function formulario(campos, valores = {}) {
@@ -88,7 +88,7 @@ export function formulario(campos, valores = {}) {
       if (c.tipo === 'select') control = h('select', { id }, c.opciones.map(([valor, texto]) => h('option', { value: valor, selected: String(v) === String(valor) }, texto)));
       else if (c.tipo === 'textarea') control = h('textarea', { id, rows: c.filas || 2 }, String(v));
       else {
-        control = h('input', { id, type: c.tipo || 'text', value: v, min: c.min, step: c.paso, placeholder: c.ayuda, inputmode: c.tipo === 'number' ? 'decimal' : null, autocomplete: 'off' });
+        control = h('input', { id, type: c.tipo || 'text', value: v, min: c.min, max: c.max, step: c.paso, placeholder: c.ayuda, inputmode: c.tipo === 'number' ? 'decimal' : null, autocomplete: 'off' });
         if (c.lista) {
           control.setAttribute('list', `${id}-d`);
           el.append(h('datalist', { id: `${id}-d` }, c.lista.map((o) => h('option', { value: o }))));
@@ -106,10 +106,19 @@ export function formulario(campos, valores = {}) {
     control: (k) => controles[k],
     poner: (k, v) => controles[k].poner(v),
     leer: () => Object.fromEntries(campos.map((c) => [c.k, controles[c.k].leer()])),
-    // Devuelve el texto del error o '' si todo está relleno.
+    // Devuelve el texto del error o '' si todo está relleno y los números están dentro de sus límites.
     validar() {
       const faltan = campos.filter((c) => c.obligatorio && controles[c.k].leer() === '').map((c) => c.etiqueta);
-      return faltan.length ? `Falta: ${faltan.join(', ')}` : '';
+      if (faltan.length) return `Falta: ${faltan.join(', ')}`;
+      for (const c of campos.filter((x) => x.tipo === 'number')) {
+        const v = controles[c.k].leer();
+        if (v === '') continue;
+        if (!Number.isFinite(v)) return `${c.etiqueta}: escribe un número`;
+        if (c.entero && !Number.isInteger(v)) return `${c.etiqueta}: tiene que ser un número entero`;
+        if (c.min != null && v < c.min) return `${c.etiqueta}: como mínimo ${c.min}`;
+        if (c.max != null && v > c.max) return `${c.etiqueta}: como máximo ${c.max}`;
+      }
+      return '';
     },
   };
 }

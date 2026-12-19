@@ -15,7 +15,7 @@ function campos(v = {}, { nuevo } = {}) {
     nuevo ? null : { k: 'turno', etiqueta: 'Turno', tipo: 'botones', opciones: [['M', 'Mañana'], ['T', 'Tarde']], ancho: 1, inicial: turnoDeHora(v.hora || ahora()) },
     nuevo ? null : { k: 'hora', etiqueta: 'Hora', tipo: 'time', ancho: 1, inicial: ahora(), obligatorio: true },
     { k: 'contacto', etiqueta: 'Vía de contacto', tipo: 'botones', opciones: opciones('contacto'), ancho: 2, inicial: 'P', obligatorio: true },
-    { k: 'visitantes', etiqueta: 'Nº visitantes', tipo: 'number', min: 1, paso: 1, ancho: nuevo ? 2 : 1, inicial: 1, obligatorio: true },
+    { k: 'visitantes', etiqueta: 'Nº visitantes', tipo: 'number', min: 1, max: 999, paso: 1, entero: true, ancho: nuevo ? 2 : 1, inicial: 1, obligatorio: true },
     { k: 'edad', etiqueta: 'Edad', tipo: 'botones', opciones: opciones('edad'), ancho: nuevo ? 4 : 3, obligatorio: true },
     { k: 'procedencia', etiqueta: 'Procedencia', lista: SUGERENCIAS, ancho: 2, inicial: 'MOLINA', obligatorio: true },
     { k: 'tipo', etiqueta: 'Tipo de visitante', tipo: 'botones', opciones: opciones('tipo'), ancho: 2, inicial: 'R', obligatorio: true },
@@ -40,26 +40,31 @@ const limpiar = (v) => ({ ...v, procedencia: v.procedencia.toUpperCase() });
 
 export function render(ctx) {
   const { almacen, estado } = ctx;
-  const dia = estado.dia;
+  // Sin día elegido se trabaja en «hoy» (también si la pestaña sigue abierta al cambiar de día).
+  const dia = estado.dia || hoyISO();
   const delDia = almacen.lista('visitantes').filter((r) => r.fecha === dia).sort((a, b) => String(a.hora).localeCompare(String(b.hora)));
   const total = delDia.reduce((s, r) => s + num(r.visitantes), 0);
-  const irA = (f) => { if (!f) return; estado.dia = f; const p = partes(f); estado.anio = p.y; estado.mes = p.m; ctx.redibujar(); };
+  const irA = (f) => { if (!f) return; estado.dia = f === hoyISO() ? null : f; const p = partes(f); estado.anio = p.y; estado.mes = p.m; ctx.redibujar(); };
 
   // --- nueva entrada: la hora y el turno son los del momento de guardar ---
+  // Si se apunta en otro día (una entrada olvidada), la hora del momento no vale: se pide hora y turno.
   const nueva = () => {
-    const f = formVisitante({}, { nuevo: true });
+    const esHoy = dia === hoyISO();
+    const f = formVisitante(esHoy ? {} : { hora: '' }, { nuevo: esHoy });
     const error = h('p', { class: 'error', role: 'alert' });
-    const momento = h('p', { class: 'nota' });
+    const momento = h('p', { class: esHoy ? 'nota' : 'aviso' });
     const pintarMomento = () => { const t = ahora(); momento.textContent = `Hora ${t} · turno de ${turnoDeHora(t) === 'M' ? 'mañana' : 'tarde'} (se ponen solos al registrar)`; };
-    pintarMomento();
-    const reloj = setInterval(pintarMomento, 15000);
+    let reloj = null;
+    if (esHoy) { pintarMomento(); reloj = setInterval(pintarMomento, 15000); }
+    else momento.textContent = `Vas a registrar una visita del ${fechaLarga(dia).toLowerCase()}, no de hoy: pon la hora a la que vino.`;
     const guardar = () => {
       const v = limpiar(f.leer());
-      error.textContent = f.validar() || (v.visitantes < 1 ? 'El nº de visitantes debe ser 1 o más' : '');
+      error.textContent = f.validar();
       if (error.textContent) return;
-      const hora = ahora();
+      const hora = esHoy ? ahora() : v.hora;
+      const turno = esHoy ? turnoDeHora(hora) : v.turno;
       m.cerrar();
-      intentar(() => almacen.crear('visitantes', { ...v, hora, turno: turnoDeHora(hora), fecha: dia }), `Registrado: ${v.visitantes} ${v.visitantes === 1 ? 'visitante' : 'visitantes'} a las ${hora}`);
+      intentar(() => almacen.crear('visitantes', { ...v, hora, turno, fecha: dia }), `Registrado: ${v.visitantes} ${v.visitantes === 1 ? 'visitante' : 'visitantes'} a las ${hora}`);
     };
     const m = modal({
       titulo: `Nueva entrada · ${fechaLarga(dia)}`, ancho: 1040,
@@ -69,7 +74,7 @@ export function render(ctx) {
         h('button', { class: 'btn primario', type: 'button', onclick: guardar }, 'Registrar'),
       ],
     });
-    m.el.addEventListener('close', () => clearInterval(reloj));
+    m.el.addEventListener('close', () => { if (reloj) clearInterval(reloj); });
   };
 
   // --- lista del día ---

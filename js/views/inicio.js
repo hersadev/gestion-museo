@@ -19,7 +19,7 @@ export function render(ctx) {
   const sinAsistencia = almacen.lista('reservas').filter((r) => r.fecha < hoy && r.estado !== 'cancelada' && r.reales === '').length
     + almacen.lista('auditorio').filter((r) => r.fecha < hoy && r.estado !== 'cancelado' && r.asistentes === '').length;
 
-  const irADia = () => { ctx.estado.dia = hoy; ctx.ir('visitantes'); };
+  const irADia = () => { ctx.estado.dia = null; ctx.ir('visitantes'); };
   const lista = (titulo, filas, pinta, ruta, nada) => h('section', { class: 'tarjeta' },
     h('h2', {}, titulo, h('a', { class: 'enlace', href: `#${ruta}` }, 'Ver todo')),
     filas.length ? h('ul', { class: 'agenda' }, filas.map((r) => h('li', {}, h('span', { class: 'agenda-dia' }, r.fecha === hoy ? 'Hoy' : diaCorto(r.fecha)), h('span', { class: 'agenda-hora' }, r.hora), h('span', {}, pinta(r))))) : vacio(nada));

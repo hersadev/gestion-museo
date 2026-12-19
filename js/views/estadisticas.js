@@ -5,28 +5,43 @@ import { exportarEstadisticos } from '../excel.js';
 import { h, cabecera, selectorMes, fmt, toast, cargarXLSX, descargar, vacio, tabla } from '../ui.js';
 
 // Lista de barras horizontales: una sola serie, así que un solo color; el valor y el % van siempre escritos.
-function barras(titulo, filas, total, nota) {
+// Las filas a 0 se atenúan: siguen ahí (el informe las pide) pero no compiten con las que tienen datos.
+function listaBarras(filas, total) {
   const max = Math.max(1, ...filas.map((f) => f.n));
-  return h('section', { class: 'tarjeta' },
-    h('h2', {}, titulo),
-    h('div', { class: 'barras' }, filas.map((f) => h('div', { class: 'barra-fila', title: `${f.etiqueta}: ${fmt(f.n)} personas (${pct(f.n, total)})` },
+  return h('div', { class: 'barras' }, filas.map((f) => h('div', { class: `barra-fila${f.n ? '' : ' cero'}`, title: `${f.etiqueta}: ${fmt(f.n)} personas (${pct(f.n, total)})` },
       h('span', { class: 'barra-etiqueta' }, f.etiqueta),
       h('span', { class: 'barra-pista' }, f.n ? h('span', { class: 'barra', style: `width:${(f.n / max) * 100}%` }) : null),
       h('span', { class: 'barra-valor' }, fmt(f.n)),
-      h('span', { class: 'barra-pct' }, pct(f.n, total))))),
-    nota ? h('p', { class: 'nota' }, nota) : null);
+      h('span', { class: 'barra-pct' }, pct(f.n, total)))));
+}
+
+function barras(titulo, filas, total, nota) {
+  return h('section', { class: 'tarjeta' }, h('h2', {}, titulo), listaBarras(filas, total), nota ? h('p', { class: 'nota' }, nota) : null);
+}
+
+// Un bloque temático: título y sus tarjetas en dos columnas de la misma altura.
+const grupo = (titulo, ...tarjetas) => h('section', { class: 'grupo' }, h('h2', { class: 'grupo-titulo' }, titulo), h('div', { class: 'grupo-rejilla' }, tarjetas.filter(Boolean)));
+
+// Variación frente al mes anterior, en texto (sin color: no es un estado bueno ni malo).
+function variacion(actual, anterior, nombreAnterior) {
+  if (!anterior) return `sin datos de ${nombreAnterior.toLowerCase()}`;
+  const v = Math.round(((actual - anterior) / anterior) * 100);
+  const signo = v > 0 ? `▲ +${v}%` : v < 0 ? `▼ −${-v}%` : 'igual';
+  return `${signo} frente a ${nombreAnterior.toLowerCase()} (${fmt(anterior)})`;
 }
 
 const deCodigo = (g) => g.filas.map((f) => ({ etiqueta: f.etiqueta, n: f.n })).concat(g.sinDato ? [{ etiqueta: 'Sin dato', n: g.sinDato }] : []);
 const deLista = (l) => l.map((f) => ({ etiqueta: f.nombre, n: f.n }));
 
-const dato = (etiqueta, valor, detalle) => h('div', { class: 'dato' }, h('span', { class: 'dato-etiqueta' }, etiqueta), h('span', { class: 'dato-valor' }, valor), detalle ? h('span', { class: 'dato-detalle' }, detalle) : null);
+const dato = (etiqueta, valor, detalle, clase = '') => h('div', { class: `dato ${clase}` }, h('span', { class: 'dato-etiqueta' }, etiqueta), h('span', { class: 'dato-valor' }, valor), detalle ? h('span', { class: 'dato-detalle' }, detalle) : null);
 
 export function render(ctx) {
   const { almacen, estado } = ctx;
   const datos = { visitantes: almacen.lista('visitantes'), reservas: almacen.lista('reservas'), auditorio: almacen.lista('auditorio') };
   const s = calcular(datos, estado.anio, estado.mes);
   const T = s.total;
+  const ant = estado.mes === 1 ? { anio: estado.anio - 1, mes: 12 } : { anio: estado.anio, mes: estado.mes - 1 };
+  const sAnt = calcular(datos, ant.anio, ant.mes);
 
   const copiar = async () => {
     const texto = textoInforme(s);
@@ -49,7 +64,7 @@ export function render(ctx) {
 
   // Resumen del año: una fila por mes
   const anual = MESES.map((nombre, i) => ({ nombre, mes: i + 1, s: calcular(datos, estado.anio, i + 1) })).filter((m) => m.s.total || m.s.totalAuditorio);
-  const resumenAnual = h('section', { class: 'tarjeta' }, h('h2', {}, `Resumen ${estado.anio}`),
+  const resumenAnual = h('section', { class: 'tarjeta' }, h('h2', {}, 'Mes a mes', h('span', { class: 'contador' }, 'pulsa un mes para verlo')),
     anual.length ? tabla([
       { t: 'Mes', v: (m) => m.nombre },
       { t: 'Visitantes museo', v: (m) => fmt(m.s.total), clase: 'num' },
@@ -57,6 +72,7 @@ export function render(ctx) {
       { t: 'Auditorio', v: (m) => fmt(m.s.totalAuditorio), clase: 'num' },
       { t: 'Total edificio', v: (m) => fmt(m.s.totalEdificio), clase: 'num' },
     ], anual, {
+      claseFila: (m) => (m.mes === estado.mes ? 'actual' : null),
       alPulsar: (m) => { estado.mes = m.mes; ctx.redibujar(); },
       pie: [{ v: 'Total' }, ...['total', 'visitasGuiadas', 'totalAuditorio', 'totalEdificio'].map((k) => ({ v: fmt(anual.reduce((a, m) => a + m.s[k], 0)), clase: 'num' }))],
     }) : vacio('No hay datos de este año.'));
@@ -66,27 +82,31 @@ export function render(ctx) {
       vacio(`No hay visitantes registrados en ${s.nombreMes.toLowerCase()} de ${s.anio}.`), resumenAnual);
   }
 
+  const desglose = [['Resto de la Región, por municipio', s.municipios], ['Otras provincias', s.provincias], ['Extranjeros, por país', s.paises]].filter(([, l]) => l.length);
   return h('div', { class: 'vista' }, cab,
     h('div', { class: 'datos' },
-      dato('Visitantes del museo', fmt(T), `${fmt(s.registros)} registros`),
-      dato('Españoles / extranjeros', `${fmt(s.espanoles)} / ${fmt(s.extranjeros)}`, `${pct(s.espanoles, T)} · ${pct(s.extranjeros, T)}`),
+      dato('Visitantes del museo', fmt(T), `${fmt(s.registros)} registros · ${variacion(T, sAnt.total, MESES[ant.mes - 1])}`, 'principal'),
       dato('Visitas guiadas', fmt(s.visitasGuiadas), `${fmt(s.vgConReserva)} con reserva`),
-      dato('Auditorio', fmt(s.totalAuditorio), `${s.eventosAuditorio} actos`),
+      dato('Auditorio', fmt(s.totalAuditorio), `${s.eventosAuditorio} ${s.eventosAuditorio === 1 ? 'acto' : 'actos'}`),
       dato('Total edificio', fmt(s.totalEdificio), 'museo + auditorio')),
     s.sinClasificarTotal ? h('p', { class: 'aviso' }, `Hay ${fmt(s.sinClasificarTotal)} visitantes con una procedencia que no se reconoce (${s.sinClasificar.map((x) => x.nombre).join(', ')}). Corrígela en Visitantes para que cuenten como españoles o extranjeros.`) : null,
-    h('div', { class: 'rejilla' },
-      barras('Vía de contacto', deCodigo(s.contacto), T),
-      barras('Edad del visitante', deCodigo(s.edad), T),
-      barras('Cómo ha conocido el centro', deCodigo(s.conocido), T),
-      barras('Tipo de visitante', deCodigo(s.tipo), T),
-      barras('Servicio prestado', deCodigo(s.categoria), T, `De ${fmt(s.visitasGuiadas)} visitantes con visita guiada, ${fmt(s.vgConReserva)} con reserva (${pct(s.vgConReserva, s.visitasGuiadas)}).`),
-      barras('Turno', [{ etiqueta: 'Mañanas', n: s.turnos.M }, { etiqueta: 'Tardes', n: s.turnos.T }], T),
+    grupo('Perfil del visitante',
+      barras('Edad', deCodigo(s.edad), T),
+      barras('Tipo de visitante', deCodigo(s.tipo), T)),
+    grupo('Procedencia',
+      barras('De dónde vienen', [{ etiqueta: 'Molina de Segura', n: s.molina }, { etiqueta: 'Resto de la Región', n: s.restoRegion }, { etiqueta: 'Otras provincias', n: s.otrasProvincias }, { etiqueta: 'Extranjeros', n: s.extranjeros }], T,
+        `Españoles: ${fmt(s.espanoles)} (${pct(s.espanoles, T)}) · Extranjeros: ${fmt(s.extranjeros)} (${pct(s.extranjeros, T)})`),
+      h('section', { class: 'tarjeta' }, h('h2', {}, 'Detalle fuera de Molina'),
+        desglose.length ? desglose.map(([t, l]) => h('div', { class: 'subgrupo' }, h('h3', {}, t), listaBarras(deLista(l), T))) : vacio('Todos los visitantes son de Molina de Segura.'))),
+    grupo('Cómo llegan al museo',
+      barras('Cómo han conocido el centro', deCodigo(s.conocido), T),
+      barras('Vía de contacto', deCodigo(s.contacto), T)),
+    grupo('Cuándo vienen',
       barras('Días de la semana', s.diasSemana.map((d) => ({ etiqueta: d.dia, n: d.n })), T),
-      barras('Procedencia', [{ etiqueta: 'Molina de Segura', n: s.molina }, { etiqueta: 'Resto de la Región', n: s.restoRegion }, { etiqueta: 'Otras provincias', n: s.otrasProvincias }, { etiqueta: 'Extranjeros', n: s.extranjeros }], T),
-      s.municipios.length ? barras('Resto de la Región, por municipio', deLista(s.municipios), T) : null,
-      s.provincias.length ? barras('Otras provincias', deLista(s.provincias), T) : null,
-      s.paises.length ? barras('Extranjeros, por país', deLista(s.paises), T) : null,
-      h('section', { class: 'tarjeta' }, h('h2', {}, 'Centros educativos y asociaciones'),
+      barras('Turno', [{ etiqueta: 'Mañanas', n: s.turnos.M }, { etiqueta: 'Tardes', n: s.turnos.T }], T)),
+    grupo('Servicio y grupos',
+      barras('Servicio prestado', deCodigo(s.categoria), T, `De ${fmt(s.visitasGuiadas)} visitantes con visita guiada, ${fmt(s.vgConReserva)} vinieron con reserva (${pct(s.vgConReserva, s.visitasGuiadas)}).`),
+      h('section', { class: 'tarjeta' }, h('h2', {}, 'Centros educativos y asociaciones', h('span', { class: 'contador' }, fmt(s.centros.length))),
         s.centros.length ? h('ul', { class: 'lista-simple' }, s.centros.map((c) => h('li', {}, c))) : vacio('Sin reservas de centros este mes.'))),
-    resumenAnual);
+    h('section', { class: 'grupo' }, h('h2', { class: 'grupo-titulo' }, `Año ${estado.anio}`), resumenAnual));
 }

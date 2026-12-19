@@ -132,10 +132,10 @@ export const vacio = (texto) => h('p', { class: 'vacio' }, texto);
 
 /** Tabla sencilla: columnas = [{ t: 'Título', v: (fila) => contenido, clase }]
  *  Con 6 columnas o más, en el móvil cada fila se muestra como una ficha (clase «largo»: ocupa toda la fila). */
-export function tabla(columnas, filas, { alPulsar, pie } = {}) {
+export function tabla(columnas, filas, { alPulsar, pie, claseFila } = {}) {
   return h('div', { class: `tabla-caja${columnas.length >= 6 ? ' apilable' : ''}` }, h('table', {},
     h('thead', {}, h('tr', {}, columnas.map((c) => h('th', { class: c.clase }, c.t)))),
-    h('tbody', {}, filas.map((f) => h('tr', { class: alPulsar ? 'pulsable' : null, tabindex: alPulsar ? 0 : null, onclick: alPulsar ? () => alPulsar(f) : null, onkeydown: alPulsar ? (e) => { if (e.key === 'Enter') alPulsar(f); } : null },
+    h('tbody', {}, filas.map((f) => h('tr', { class: [alPulsar ? 'pulsable' : '', claseFila?.(f) || ''].join(' ').trim() || null, tabindex: alPulsar ? 0 : null, onclick: alPulsar ? () => alPulsar(f) : null, onkeydown: alPulsar ? (e) => { if (e.key === 'Enter') alPulsar(f); } : null },
       columnas.map((c) => h('td', { class: c.clase, 'data-etq': c.t || null }, c.v(f)))))),
     pie ? h('tfoot', {}, h('tr', {}, pieConEtiquetas(columnas, pie).map(([p, etq]) => h('td', { class: p?.clase, colspan: p?.cols, 'data-etq': etq }, p?.v ?? '')))) : null));
 }

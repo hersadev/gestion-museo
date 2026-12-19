@@ -1,0 +1,7 @@
+# Propone actualizar las acciones del workflow cuando salen versiones nuevas (van fijadas por commit).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

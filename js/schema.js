@@ -47,7 +47,9 @@ export const CODIGOS = {
   categoria: [['VG', 'Visita guiada'], ['L', 'Visita libre'], ['I', 'Información']],
   conocido: [['P', 'Publicidad'], ['A', 'Amigos'], ['W', 'Web'], ['OT', 'Oficina de Turismo'], ['Y', 'Ya lo conocía'], ['O', 'Otros']],
   // No está en la hoja de Datos Estadísticos: una misma visita puede ir a varios espacios.
-  espacio: [['MUS', 'Museo'], ['EXP', 'Exposición temporal'], ['MET', 'Meteorito'], ['AUD', 'Auditorio'], ['TAL', 'Taller']],
+  // IMUS / IEXP: quien solo viene a preguntar, en el museo o en la exposición temporal.
+  espacio: [['MUS', 'Museo'], ['EXP', 'Exposición temporal'], ['MET', 'Meteorito'], ['AUD', 'Auditorio'], ['TAL', 'Taller'],
+    ['IMUS', 'Info MUS'], ['IEXP', 'Info Expo Temporal']],
 };
 
 // Lista de códigos de un campo de varios valores («MUS, EXP» → ['MUS', 'EXP']).

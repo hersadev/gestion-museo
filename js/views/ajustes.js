@@ -70,6 +70,8 @@ async function importar(ctx, archivos) {
         m.cerrar();
         let repetidos = 0;
         const ok = await intentar(() => ctx.almacen.lote(async () => {
+          // Con lo último de la hoja: lo que haya apuntado otro ordenador en otros meses se conserva.
+          await ctx.almacen.refrescar([...new Set(validos.map((l) => l.tipo).concat('inscritos'))]);
           for (const l of validos) {
             const c = combinar(ctx, l);
             repetidos += c.repetidos;
@@ -252,7 +254,7 @@ export function render(ctx) {
         h('button', { class: 'btn', type: 'button', onclick: () => m.cerrar() }, 'Cancelar'),
         h('button', { class: 'btn peligro', type: 'button', onclick: async () => {
           m.cerrar();
-          if (await intentar(() => almacen.lote(async () => { for (const c of cols) await almacen.reemplazar(c, datos[c]); }), 'Copia restaurada')) ctx.redibujar();
+          if (await intentar(() => almacen.lote(async () => { await almacen.refrescar(cols); for (const c of cols) await almacen.reemplazar(c, datos[c]); }), 'Copia restaurada')) ctx.redibujar();
         } }, 'Restaurar')],
     });
   } });

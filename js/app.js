@@ -96,13 +96,24 @@ function pintarIndicador() {
     ctx.modo === 'local'
       ? h('a', { class: 'etq aviso', href: '#ajustes', title: 'Los datos solo están en este navegador' }, 'Modo local')
       : h('span', { class: `etq ${a.pendientes ? 'aviso' : 'ok'}` }, a.pendientes ? 'Guardando…' : 'Guardado en Drive'),
-    ctx.modo === 'google' ? h('button', { class: 'btn pequeno', type: 'button', title: 'Vuelve a leer la hoja de Drive (por si otra persona ha hecho cambios)', onclick: () => recargar(true) }, 'Actualizar') : null].filter(Boolean));
+    ctx.modo === 'google' ? h('button', { class: 'btn pequeno', type: 'button', title: 'Vuelve a leer la hoja de Drive ahora (también se hace sola cada minuto)', onclick: () => recargar(true) }, 'Actualizar') : null].filter(Boolean));
 }
 
-async function recargar(avisar) {
+// silencioso: la relectura automática no molesta con avisos si falla (sin conexión, lo vuelve a intentar luego).
+let releyendo = false;
+async function recargar(avisar, silencioso = false) {
+  if (releyendo) return;
+  releyendo = true;
   try { await ctx.almacen.cargar(); if (avisar) toast('Datos actualizados'); }
-  catch (e) { if (e.name === 'SesionCaducada') sesionCaducada(); else toast(e.message, 'error'); }
+  catch (e) { if (e.name === 'SesionCaducada') sesionCaducada(); else if (silencioso) console.warn(e); else toast(e.message, 'error'); }
+  finally { releyendo = false; }
 }
+
+// Lo que apunta el otro ordenador sale solo: se relee la hoja cada minuto y al volver a la pestaña, siempre que no
+// se esté haciendo nada (ninguna ventana abierta, nada pendiente de guardar y nadie escribiendo en un campo).
+const CADA = 60_000;
+const libre = () => ctx.modo === 'google' && principal && google.haySesion() && document.visibilityState === 'visible'
+  && !document.querySelector('dialog[open]') && !ctx.almacen.pendientes && !document.activeElement?.matches?.('input, textarea, select');
 
 function sesionCaducada() {
   if (!aviso || aviso.firstChild) return;
@@ -144,7 +155,7 @@ function pantallaConectar(error) {
 
 async function cargar() {
   pantalla(h('p', { class: 'cargando' }, 'Cargando datos…'));
-  try { await ctx.almacen.cargar(); }
+  try { await ctx.almacen.cargar({ limpiar: true }); }
   catch (e) {
     if (e.name === 'SesionCaducada') return pantallaConectar();
     console.error(e);
@@ -166,12 +177,10 @@ function arrancar() {
   ctx.almacen.alCambiar((tipo) => { pintarIndicador(); if (tipo === 'datos') programarRedibujo(); });
   window.addEventListener('hashchange', redibujar);
   document.addEventListener('sesion-caducada', sesionCaducada);
-  // Al volver a la pestaña después de un rato, se releen los datos de Drive (si no hay nada a medias).
-  document.addEventListener('visibilitychange', () => {
-    const a = ctx.almacen;
-    const libre = !document.querySelector('dialog[open]') && !a.pendientes && (document.activeElement === document.body || !document.activeElement);
-    if (document.visibilityState === 'visible' && ctx.modo === 'google' && principal && libre && Date.now() - a.cargadoEn > 5 * 60_000) recargar(false);
-  });
+  if (ctx.modo === 'google') {
+    setInterval(() => { if (libre() && Date.now() - ctx.almacen.cargadoEn >= CADA - 1000) recargar(false, true); }, CADA / 4);
+    document.addEventListener('visibilitychange', () => { if (libre() && Date.now() - ctx.almacen.cargadoEn > 15_000) recargar(false, true); });
+  }
   if (ctx.modo === 'google' && !google.haySesion()) return pantallaConectar();
   google?.reanudar();
   cargar();

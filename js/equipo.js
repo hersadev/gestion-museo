@@ -38,6 +38,8 @@ export function siguienteColor(ctx) {
 // La primera vez que se cambia algo, se guardan los nombres de config.js para que la lista sea la de la hoja.
 export async function asegurarEquipo(ctx) {
   if (ctx.almacen.lista('equipo').length) return;
+  await ctx.almacen.refrescar(['equipo']).catch(() => {}); // a lo mejor ya lo ha guardado el otro ordenador
+  if (ctx.almacen.lista('equipo').length) return;
   const base = equipo(ctx).map(({ nombre, color }) => ({ nombre, color }));
   if (base.length) await ctx.almacen.crearVarios('equipo', base);
 }

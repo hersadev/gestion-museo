@@ -11,9 +11,12 @@ const personasDe = (ctx) => {
 };
 
 // Sustituye todos los turnos de un día por los indicados.
+// Antes se relee el planning, por si otro ordenador ha cambiado ese día: se quitan también sus turnos
+// (si no, el día quedaría con los de los dos). Gana el último que guarda.
 // Primero se escriben los turnos nuevos y luego se quitan los viejos, cada cosa en un solo envío:
 // si algo falla a mitad, el día nunca se queda vacío.
-async function guardarDia(almacen, fecha, turnos) {
+export async function guardarDia(almacen, fecha, turnos) {
+  await almacen.refrescar(['planning']).catch(() => {}); // sin conexión, el guardado dará su propio error
   const viejos = almacen.lista('planning').filter((x) => x.fecha === fecha).map((p) => p.id);
   await almacen.lote(async () => {
     if (turnos.length) await almacen.crearVarios('planning', turnos.map((t) => ({ ...t, fecha })));
@@ -80,6 +83,7 @@ export function render(ctx) {
   while (cursor <= iso(anio, mes, diasDelMes(anio, mes))) { semanas.push(Array.from({ length: 7 }, (_, i) => sumarDias(cursor, i))); cursor = sumarDias(cursor, 7); }
 
   const copiarSemana = async (semana) => {
+    await almacen.refrescar(['planning']).catch(() => {}); // por si el otro ordenador ya la ha rellenado
     const todos = almacen.lista('planning');
     const nuevos = [];
     for (const f of semana) {

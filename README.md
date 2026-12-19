@@ -37,7 +37,11 @@ Los talleres son filas de `Reservas` (tipo `TALLER`, con plazas) y sus inscripci
 de `Visitantes` que crea un taller al pasar lista llevan en la columna `origen` el id de la inscripción.
 Cada fila es un registro y la primera fila son los nombres de las columnas. Se puede abrir y consultar en Drive
 con normalidad, y añadir columnas propias a la derecha (la app no las toca). No hay que cambiar el nombre de las
-pestañas ni el de las columnas, ni borrar la columna `id`.
+pestañas ni el de las columnas, ni borrar la columna `id`, ni ordenar o insertar filas a mano mientras la app esté
+abierta en algún ordenador (la app localiza cada registro por su número de fila justo antes de escribir).
+
+Al borrar algo desde la app, su fila no se quita en ese momento: se vacía y en la columna `id` queda `(borrado)`.
+Esas filas se quitan solas la próxima vez que alguien abre la app (y al importar o restaurar una copia).
 
 No se usan directamente las plantillas antiguas porque su formato (celdas combinadas, un bloque por día con su
 subtotal, columnas que cambian de sitio de un mes a otro, listas sueltas debajo de las tablas) no permite leer y
@@ -70,8 +74,24 @@ El ID de cliente y el ID de la hoja no son secretos: sin permiso sobre la hoja e
 Limitación de Google para webs sin servidor: el permiso dura una hora. La app intenta renovarlo sola; si el
 navegador no lo permite aparece el aviso «La sesión de Google ha caducado» con un botón **Reconectar**.
 
-Si dos personas tienen la app abierta, cada una ve los cambios de la otra al pulsar **Actualizar** (o al volver
-a la pestaña pasados unos minutos).
+## Varios ordenadores a la vez
+
+La app puede estar abierta en varios ordenadores con la misma hoja. Lo que se apunta en uno aparece en los demás
+en menos de un minuto: cada minuto se vuelve a leer la hoja (y al volver a la pestaña), salvo mientras se está
+escribiendo en un campo o hay una ventana abierta, para no cambiar nada debajo de quien está trabajando.
+**Actualizar** lo hace en el momento.
+
+Para que dos personas trabajando a la vez no se estropeen nada:
+
+- Lo nuevo siempre se añade al final; dos altas a la vez no se pisan.
+- Al editar un registro solo se escriben los campos que se han cambiado: si cada uno cambia uno distinto, se
+  quedan los dos. Si los dos cambian el mismo campo, se queda el del último que guarda.
+- Ninguna fila cambia de sitio mientras se trabaja (ver los `(borrado)` de arriba), así que nadie escribe ni borra
+  en la fila de otro registro aunque el otro ordenador esté borrando a la vez.
+- Si se edita algo que otra persona acaba de borrar, sale el aviso y el registro desaparece de la pantalla.
+- Planning (guardar un día o copiar la semana), pasar lista en Talleres, el primer cambio del equipo, importar
+  y restaurar una copia releen la hoja justo antes, para no duplicar turnos ni registros de Visitantes ni borrar
+  lo que haya apuntado el otro ordenador. En Planning, si los dos guardan el mismo día, se queda lo del último.
 
 En un ordenador compartido, al terminar: **Ajustes → Este navegador → Cerrar sesión de Google** (retira también el
 permiso). **Olvidar este navegador** borra además la configuración y lo que hubiera del modo local; la hoja de
@@ -122,7 +142,9 @@ tests/              comprobaciones
 ```sh
 node tests/verificar.mjs      # importa las plantillas reales y compara abril con el informe enviado
 node tests/sheets.mjs         # lectura/escritura en Sheets contra una imitación de la API
+node tests/dos-ordenadores.mjs  # dos ordenadores a la vez contra la misma hoja (cambios cruzados, carreras)
 ```
 
 `verificar.mjs` necesita la carpeta `Pantillas/`. La conexión real con Google no se puede probar sin un ID de
-cliente: `sheets.mjs` comprueba la lógica, no el servicio de Google.
+cliente: `sheets.mjs` y `dos-ordenadores.mjs` comprueban la lógica contra [tests/hoja-falsa.mjs](tests/hoja-falsa.mjs),
+no el servicio de Google.

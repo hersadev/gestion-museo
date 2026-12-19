@@ -64,6 +64,8 @@ export function sincronizar(almacen, tallerId, opciones = {}) {
 }
 
 async function sincronizarYa(almacen, tallerId, { forzar = [] } = {}) {
+  // Por si en el otro ordenador también están pasando lista: así se ven sus registros y no se duplican.
+  await almacen.refrescar(['reservas', 'inscritos', 'visitantes']).catch(() => {});
   const t = almacen.lista('reservas').find((r) => r.id === tallerId);
   if (!t) return;
   const r = resumen(almacen, t);
@@ -76,7 +78,9 @@ async function sincronizarYa(almacen, tallerId, { forzar = [] } = {}) {
   // (o si cambia en «Editar taller»), para no deshacer las correcciones hechas a mano en Visitantes.
   const siempre = ['fecha', 'hora', 'turno', 'visitantes', 'procedencia', 'tipo', ...forzar];
   for (const i of r.ins) {
-    const previo = vis.find((v) => v.origen === i.id);
+    // Si por lo que sea hay más de un registro de la misma inscripción, sobran todos menos el primero.
+    const [previo, ...sobran] = vis.filter((v) => v.origen === i.id);
+    borrar.push(...sobran.map((v) => v.id));
     const vino = yaFue && deLaLista(i) && i.presentado === 'si';
     if (!vino) { if (previo) borrar.push(previo.id); continue; }
     const procedencia = String(i.procedencia || 'MOLINA').toUpperCase();

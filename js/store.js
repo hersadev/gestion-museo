@@ -13,6 +13,7 @@ export class Almacen {
     this.cola = Promise.resolve();
     this.enLote = 0;
     this.avisoGuardado = null;
+    this.version = 0; // sube con cada cambio en memoria: sirve para saber si algo cambió mientras se leía
   }
 
   alCambiar(fn) { this.oyentes.add(fn); return () => this.oyentes.delete(fn); }
@@ -30,15 +31,35 @@ export class Almacen {
     }
   }
 
-  async cargar() {
-    const d = await this.adaptador.cargar();
-    for (const col of Object.keys(COLECCIONES)) {
-      // Si una fila se duplicó (p. ej. copiada a mano en la hoja), cuenta una sola vez.
-      const vistos = new Set();
-      this.datos[col] = (d[col] || []).filter((r) => r.id && !vistos.has(String(r.id)) && vistos.add(String(r.id))).map((r) => normalizar(col, r));
-    }
+  /** Lee todo. limpiar: quita además las filas borradas de la hoja (al abrir la app). */
+  async cargar(opciones = {}) {
+    await this.#leer(Object.keys(COLECCIONES), () => this.adaptador.cargar(opciones));
     this.cargadoEn = Date.now();
-    this.avisar();
+  }
+
+  /** Vuelve a leer solo esas colecciones (p. ej. antes de algo que depende de lo que haya apuntado otro ordenador). */
+  async refrescar(cols) { await this.#leer(cols, () => this.adaptador.leer(cols)); }
+
+  // Antes de leer espera a que se haya enviado lo pendiente (si no, lo recién apuntado desaparecería de la pantalla
+  // hasta la siguiente lectura). Si mientras se leía se ha cambiado algo, la lectura ya no vale y se repite.
+  // Solo avisa a las pantallas si de verdad ha cambiado algo. Devuelve false si no se ha podido aplicar.
+  async #leer(cols, leer) {
+    for (let intento = 0; ; intento++) {
+      await this.cola;
+      const v = this.version;
+      const d = await leer();
+      if (this.version !== v) { if (intento < 3) continue; return false; }
+      let cambia = false;
+      for (const col of cols) {
+        // Si una fila se duplicó (p. ej. copiada a mano en la hoja), cuenta una sola vez.
+        const vistos = new Set();
+        const l = (d[col] || []).filter((r) => r.id && !vistos.has(String(r.id)) && vistos.add(String(r.id))).map((r) => normalizar(col, r));
+        if (!cambia && JSON.stringify(l) !== JSON.stringify(this.datos[col])) cambia = true;
+        this.datos[col] = l;
+      }
+      if (cambia) this.avisar();
+      return true;
+    }
   }
 
   lista(col) { return this.datos[col]; }
@@ -47,10 +68,10 @@ export class Almacen {
 
   // Aplica el cambio en memoria, lo pone en la cola de envío y, si falla, lo deshace (sin tocar los demás cambios).
   async #guardar(col, aplicar, deshacer, enviar) {
-    this.datos[col] = aplicar(this.datos[col]);
+    this.datos[col] = aplicar(this.datos[col]); this.version++;
     this.pendientes++; this.avisar('datos');
     try { await this.#encolar(enviar); this.pendientes--; this.avisar('estado'); }
-    catch (e) { this.datos[col] = deshacer(this.datos[col]); this.pendientes--; this.avisar('datos'); throw e; }
+    catch (e) { this.datos[col] = deshacer(this.datos[col]); this.version++; this.pendientes--; this.avisar('datos'); throw e; }
   }
 
   async crear(col, reg) { return (await this.crearVarios(col, [reg]))[0]; }
@@ -65,7 +86,7 @@ export class Almacen {
 
   async actualizar(col, id, cambios) { return (await this.actualizarVarios(col, [{ id, cambios }]))[0]; }
 
-  /** lista = [{ id, cambios }]. Todo va en un solo envío. */
+  /** lista = [{ id, cambios }]. Todo va en un solo envío, y solo con los campos que se cambian. */
   async actualizarVarios(col, lista) {
     const porId = new Map();
     for (const { id, cambios } of lista) porId.set(id, { ...porId.get(id), ...cambios });
@@ -77,11 +98,18 @@ export class Almacen {
       previos.set(id, Object.fromEntries(Object.keys(cambios).filter((k) => k in actual).map((k) => [k, actual[k]])));
     }
     if (!nuevos.size) return [];
-    await this.#guardar(col,
-      (l) => l.map((r) => nuevos.get(r.id) || r),
-      // Al deshacer solo se restauran los campos que tocó este cambio.
-      (l) => l.map((r) => (previos.has(r.id) ? { ...r, ...previos.get(r.id) } : r)),
-      () => this.adaptador.actualizarVarios(col, [...nuevos.values()]));
+    const campos = [...porId.values()].map((c) => Object.keys(c));
+    try {
+      await this.#guardar(col,
+        (l) => l.map((r) => nuevos.get(r.id) || r),
+        // Al deshacer solo se restauran los campos que tocó este cambio.
+        (l) => l.map((r) => (previos.has(r.id) ? { ...r, ...previos.get(r.id) } : r)),
+        () => this.adaptador.actualizarVarios(col, [...nuevos.values()], campos));
+    } catch (e) {
+      // Otro ordenador lo ha borrado: se deja de enseñar.
+      if (e.name === 'RegistroDesaparecido') await this.refrescar([col]).catch(() => {});
+      throw e;
+    }
     return [...nuevos.values()];
   }
 
@@ -97,10 +125,26 @@ export class Almacen {
       () => this.adaptador.borrarVarios(col, quitados.map(([, r]) => r.id)));
   }
 
+  // Deja la colección como regs: añade lo que falta, cambia lo que es distinto y borra lo que sobra, en ese orden
+  // (si algo falla a mitad, nada se queda vacío). Así no se reescribe la pestaña entera y lo que haga a la vez
+  // otro ordenador no se pisa. Se compara con lo que hay en memoria: quien llama debe refrescar antes.
   async reemplazar(col, regs) {
-    const nuevos = regs.map((r) => normalizar(col, { ...r, id: r.id || nuevoId() }));
-    const antes = this.datos[col];
-    await this.#guardar(col, () => nuevos, () => antes, () => this.adaptador.reemplazar(col, nuevos));
+    const vistos = new Set();
+    const nuevos = regs.map((r) => normalizar(col, { ...r, id: r.id || nuevoId() })).filter((r) => !vistos.has(r.id) && vistos.add(r.id));
+    const actuales = new Map(this.datos[col].map((r) => [r.id, r]));
+    const crear = nuevos.filter((r) => !actuales.has(r.id));
+    const cambiar = nuevos.filter((r) => actuales.has(r.id))
+      .map((r) => ({ id: r.id, cambios: Object.fromEntries(Object.entries(r).filter(([k, v]) => String(v) !== String(actuales.get(r.id)[k]))) }))
+      .filter((x) => Object.keys(x.cambios).length);
+    const borrar = [...actuales.keys()].filter((id) => !vistos.has(id));
+    await this.lote(async () => {
+      if (crear.length) await this.crearVarios(col, crear);
+      if (cambiar.length) await this.actualizarVarios(col, cambiar);
+      if (borrar.length) {
+        await this.borrarVarios(col, borrar);
+        if (this.adaptador.limpiar) await this.#encolar(() => this.adaptador.limpiar([col]));
+      }
+    });
   }
 }
 
@@ -163,6 +207,8 @@ export class AdaptadorLocal {
     return datos;
   }
 
+  async leer(cols) { const d = await this.cargar(); return Object.fromEntries(cols.map((c) => [c, d[c]])); }
+
   async crear(col, regs) {
     if (this.#respaldo) return this.#escribirLS(col, this.#leerLS(col).concat(regs));
     await this.#tx('readwrite', (s) => { for (const r of regs) s.put({ col, reg: r }, clave(col, r.id)); });
@@ -176,17 +222,6 @@ export class AdaptadorLocal {
   async borrarVarios(col, ids) {
     if (this.#respaldo) { const q = new Set(ids); return this.#escribirLS(col, this.#leerLS(col).filter((r) => !q.has(r.id))); }
     await this.#tx('readwrite', (s) => { for (const id of ids) s.delete(clave(col, id)); });
-  }
-
-  async reemplazar(col, regs) {
-    if (this.#respaldo) return this.#escribirLS(col, regs);
-    // Todo en la misma transacción: o se queda la colección nueva entera o la de antes, nunca a medias.
-    await this.#tx('readwrite', (s) => {
-      s.index('col').openKeyCursor(IDBKeyRange.only(col)).onsuccess = (e) => {
-        const c = e.target.result;
-        if (c) { s.delete(c.primaryKey); c.continue(); } else for (const r of regs) s.put({ col, reg: r }, clave(col, r.id));
-      };
-    });
   }
 
   // Borra todos los datos de este navegador (no toca la hoja de Drive).

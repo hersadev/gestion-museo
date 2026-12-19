@@ -1,6 +1,19 @@
 // Conexión con Google: inicio de sesión (Google Identity Services) y adaptador que usa una hoja de cálculo
 // de Drive como base de datos. Cada colección es una pestaña; la fila 1 son los nombres de campo.
+//
+// Varios ordenadores pueden tener la app abierta a la vez contra la misma hoja. La API de Sheets no tiene
+// transacciones: para cambiar o borrar una fila hay que leer primero en qué número de fila está. Si mientras
+// tanto otro ordenador quitara una fila de más arriba, todas bajarían un puesto y se escribiría en la de al lado.
+// Por eso, mientras se trabaja, ninguna fila cambia de sitio:
+//   · Lo nuevo se añade al final (append, que Google hace de una vez).
+//   · Al borrar, la fila se vacía y en la columna id queda «(borrado)». No se quita, así que no se mueve nada.
+//   · Al cambiar un registro solo se escriben las celdas que cambian: si dos personas tocan campos distintos
+//     del mismo registro, se quedan los dos cambios.
+// Las filas «(borrado)», todas iguales, se quitan al abrir la app con una sola petición de Google que elimina
+// filas repetidas (deleteDuplicates): va por contenido, no por número de fila, así que no puede quitar otra.
 import { COLECCIONES } from './schema.js';
+
+export const BORRADO = '(borrado)';
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
 const ALCANCE = 'https://www.googleapis.com/auth/spreadsheets';
@@ -120,21 +133,27 @@ export class AdaptadorSheets {
 
   #api(ruta, op) { return this.g.api(`/${this.id}${ruta}`, op); }
 
-  async cargar() {
-    const cols = Object.entries(COLECCIONES);
+  // limpiar: además, quita de la hoja las filas borradas (se hace al abrir la app, no en cada actualización).
+  async cargar({ limpiar = false } = {}) {
     const meta = await this.#api('', { params: { fields: 'properties.title,sheets.properties(sheetId,title)' } });
     this.titulo = meta.properties?.title || '';
     for (const s of meta.sheets || []) this.hojaId[s.properties.title] = s.properties.sheetId;
 
     // Pestañas que faltan: se crean.
-    const faltan = cols.filter(([, def]) => !(def.hoja in this.hojaId));
+    const faltan = Object.entries(COLECCIONES).filter(([, def]) => !(def.hoja in this.hojaId));
     if (faltan.length) {
       const r = await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: faltan.map(([, def]) => ({ addSheet: { properties: { title: def.hoja, gridProperties: { frozenRowCount: 1 } } } })) } });
       r.replies.forEach((rep, i) => { this.hojaId[faltan[i][1].hoja] = rep.addSheet.properties.sheetId; });
     }
 
+    return this.leer(Object.keys(COLECCIONES), { limpiar });
+  }
+
+  // Lee de nuevo solo esas pestañas (todas en una petición).
+  async leer(nombres, { limpiar = false } = {}) {
+    const cols = nombres.map((c) => [c, COLECCIONES[c]]);
     const r = await this.#api('/values:batchGet', { params: { ranges: cols.map(([, def]) => `'${def.hoja}'`), valueRenderOption: 'UNFORMATTED_VALUE', majorDimension: 'ROWS' } });
-    const datos = {}, cabeceras = [];
+    const datos = {}, cabeceras = [], aLimpiar = [];
     cols.forEach(([col, def], i) => {
       const filas = r.valueRanges[i].values || [];
       const cab = (filas[0] || []).map((c) => String(c).trim());
@@ -142,25 +161,43 @@ export class AdaptadorSheets {
       const nuevos = def.campos.filter((c) => !cab.includes(c));
       if (nuevos.length) { cab.push(...nuevos); cabeceras.push({ range: `'${def.hoja}'!A1`, values: [cab] }); }
       this.cab[col] = cab;
-      datos[col] = filas.slice(1).map((f) => Object.fromEntries(cab.map((c, j) => [c, desdeSerie(c, f[j] ?? '')]))).filter((reg) => reg.id !== '');
+      const regs = filas.slice(1).map((f) => Object.fromEntries(cab.map((c, j) => [c, desdeSerie(c, f[j] ?? '')])));
+      datos[col] = regs.filter((reg) => reg.id !== '' && reg.id !== BORRADO);
+      // Merece la pena limpiar si hay al menos dos filas iguales que sobran (borradas o en blanco).
+      const borradas = regs.filter((reg) => reg.id === BORRADO).length, blancas = filas.slice(1).filter((f) => !f.some((v) => v !== '' && v != null)).length;
+      if (borradas > 1 || blancas > 1) aLimpiar.push(this.hojaId[def.hoja]);
     });
     if (cabeceras.length) await this.#api('/values:batchUpdate', { metodo: 'POST', cuerpo: { valueInputOption: 'RAW', data: cabeceras } });
+    if (limpiar && aLimpiar.length) await this.#quitarRepetidas(aLimpiar);
     return datos;
   }
 
-  // Fila en el orden de columnas de la pestaña. Las columnas añadidas a mano por alguien no se tocan (null).
-  #fila(col, reg, vacias = null) {
-    const campos = COLECCIONES[col].campos;
-    return this.cab[col].map((c) => (campos.includes(c) ? reg[c] ?? '' : vacias));
+  // Quita las filas idénticas a otra anterior (comparando la fila entera): las «(borrado)» salvo una, las
+  // filas en blanco salvo una y las copiadas tal cual a mano. Ningún registro de la app es idéntico a otro,
+  // porque cada uno tiene su id. Lo hace Google de una vez, por contenido.
+  async #quitarRepetidas(sheetIds) {
+    await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: sheetIds.map((sheetId) => ({ deleteDuplicates: { range: { sheetId, startRowIndex: 1 } } })) } });
   }
 
-  // Número de fila de cada id, leído justo antes de escribir (el almacén manda las escrituras de una en una,
-  // así que entre esta lectura y la escritura no se mueve ninguna fila por culpa de la propia app).
+  // Para después de borrar mucho de golpe (importar, restaurar una copia).
+  async limpiar(nombres) {
+    const ids = nombres.map((c) => this.hojaId[COLECCIONES[c].hoja]).filter((x) => x != null);
+    if (ids.length) await this.#quitarRepetidas(ids);
+  }
+
+  // Fila en el orden de columnas de la pestaña. Las columnas añadidas a mano por alguien no se tocan (null).
+  #fila(col, reg) {
+    const campos = COLECCIONES[col].campos;
+    return this.cab[col].map((c) => (campos.includes(c) ? reg[c] ?? '' : null));
+  }
+
+  // Número de fila de cada id, leído justo antes de escribir. Entre esta lectura y la escritura no se mueve
+  // ninguna fila: ni este ordenador ni otro quitan filas mientras se trabaja (solo al abrir la app; ver arriba).
   async #filas(col) {
     const hoja = COLECCIONES[col].hoja, L = letra(this.cab[col].indexOf('id'));
     const r = await this.#api(`/values/${rango(hoja, `${L}:${L}`)}`, { params: { valueRenderOption: 'UNFORMATTED_VALUE' } });
     const filas = new Map();
-    (r.values || []).forEach((f, i) => { const id = String(f[0] ?? ''); if (i > 0 && id && !filas.has(id)) filas.set(id, i + 1); });
+    (r.values || []).forEach((f, i) => { const id = String(f[0] ?? ''); if (i > 0 && id && id !== BORRADO && !filas.has(id)) filas.set(id, i + 1); });
     return filas;
   }
 
@@ -169,26 +206,24 @@ export class AdaptadorSheets {
     await this.#api(`/values/${rango(COLECCIONES[col].hoja, 'A1')}:append`, { metodo: 'POST', params: { valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS' }, cuerpo: { values: regs.map((r) => this.#fila(col, r)) } });
   }
 
-  async actualizarVarios(col, regs) {
-    const hoja = COLECCIONES[col].hoja, filas = await this.#filas(col);
-    if (regs.some((r) => !filas.has(r.id))) throw new Error('Ese registro ya no está en la hoja de cálculo (¿lo ha borrado otra persona?). Pulsa «Actualizar».');
-    await this.#api('/values:batchUpdate', { metodo: 'POST', cuerpo: { valueInputOption: 'RAW', data: regs.map((r) => ({ range: `'${hoja}'!A${filas.get(r.id)}`, values: [this.#fila(col, r)] })) } });
+  // campos[i]: los campos que cambian en regs[i] (sin él, todos). Solo se escriben esas celdas.
+  async actualizarVarios(col, regs, campos = []) {
+    const hoja = COLECCIONES[col].hoja, filas = await this.#filas(col), cab = this.cab[col];
+    if (regs.some((r) => !filas.has(r.id))) {
+      throw Object.assign(new Error('Ese registro ya no está en la hoja de cálculo: lo ha borrado otra persona.'), { name: 'RegistroDesaparecido' });
+    }
+    const data = regs.flatMap((r, i) => (campos[i] || COLECCIONES[col].campos).filter((c) => c !== 'id' && cab.includes(c))
+      .map((c) => ({ range: `'${hoja}'!${letra(cab.indexOf(c))}${filas.get(r.id)}`, values: [[r[c] ?? '']] })));
+    if (data.length) await this.#api('/values:batchUpdate', { metodo: 'POST', cuerpo: { valueInputOption: 'RAW', data } });
   }
 
+  // La fila no se quita (las de debajo no se mueven): se vacía y queda marcada como «(borrado)».
+  // También se vacían las columnas añadidas a mano: eran de ese registro.
   async borrarVarios(col, ids) {
-    const filas = await this.#filas(col);
-    // De abajo arriba, para que borrar una fila no cambie el número de las siguientes. Las que ya no están, ya están borradas.
-    const ns = ids.map((id) => filas.get(id)).filter(Boolean).sort((a, b) => b - a);
+    const hoja = COLECCIONES[col].hoja, filas = await this.#filas(col);
+    const ns = ids.map((id) => filas.get(id)).filter(Boolean); // las que ya no están, ya están borradas
     if (!ns.length) return;
-    const sheetId = this.hojaId[COLECCIONES[col].hoja];
-    await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: ns.map((n) => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: n - 1, endIndex: n } } })) } });
-  }
-
-  // Primero escribe lo nuevo encima de lo viejo y después vacía lo que sobre por debajo:
-  // si algo falla a mitad, la pestaña nunca se queda vacía.
-  async reemplazar(col, regs) {
-    const hoja = COLECCIONES[col].hoja;
-    if (regs.length) await this.#api(`/values/${rango(hoja, 'A2')}`, { metodo: 'PUT', params: { valueInputOption: 'RAW' }, cuerpo: { values: regs.map((r) => this.#fila(col, r, '')) } });
-    await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: [{ updateCells: { range: { sheetId: this.hojaId[hoja], startRowIndex: regs.length + 1 }, fields: 'userEnteredValue' } }] } });
+    const vacia = this.cab[col].map((c) => (c === 'id' ? BORRADO : ''));
+    await this.#api('/values:batchUpdate', { metodo: 'POST', cuerpo: { valueInputOption: 'RAW', data: ns.map((n) => ({ range: `'${hoja}'!A${n}`, values: [vacia] })) } });
   }
 }

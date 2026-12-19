@@ -6,50 +6,14 @@ import { Google, AdaptadorSheets } from '../js/sheets.js';
 Google.espera = 1; // reintentos sin esperar de verdad
 import { Almacen } from '../js/store.js';
 import { COLECCIONES } from '../js/schema.js';
+import { hojaFalsa, conSesion } from './hoja-falsa.mjs';
 
 // --- hoja de cálculo falsa ---
-const hojas = new Map(); // título → { id, filas: [[…]] }
-let sigId = 1; const peticiones = [];
 // Una pestaña que ya existía, con una columna extra añadida a mano y una fila en blanco en medio.
-hojas.set('Auditorio', { id: sigId++, filas: [['id', 'fecha', 'actividad', 'MI NOTA'], ['a1', '2026-01-09', 'Ensayo', 'no tocar'], [], ['a2', '2026-01-10', 'Charla', 'tampoco']] });
-
-const parseRango = (r) => { const m = decodeURIComponent(r).match(/^'(.+)'(?:!([A-Z]+)(\d+)?(?::([A-Z]+)?(\d+)?)?)?$/); return { hoja: hojas.get(m[1]), col: m[2] ? m[2].charCodeAt(0) - 65 : 0, fila: m[3] ? Number(m[3]) - 1 : 0, soloCol: !!m[2] && !m[3] && m[4] === m[2] }; };
-const escribir = (h, f0, c0, valores) => valores.forEach((fila, i) => { const dest = (h.filas[f0 + i] ||= []); fila.forEach((v, j) => { if (v !== null) dest[c0 + j] = v; }); });
-const recortar = (filas) => { const l = filas.map((f) => { const x = [...f]; while (x.length && (x.at(-1) === '' || x.at(-1) == null)) x.pop(); return Array.from(x, (v) => v ?? ''); }); while (l.length && !l.at(-1).length) l.pop(); return l; };
-
-globalThis.sessionStorage = { getItem: () => JSON.stringify({ valor: 'tok', caduca: Date.now() + 3.6e6 }), setItem() {}, removeItem() {} };
-globalThis.fetch = async (url, op = {}) => {
-  const u = new URL(url), ruta = u.pathname.replace('/v4/spreadsheets/ID', ''), cuerpo = op.body ? JSON.parse(op.body) : null, metodo = op.method || 'GET';
-  peticiones.push(`${metodo} ${ruta}`);
-  assert.equal(op.headers.Authorization, 'Bearer tok');
-  const ok = (j) => ({ ok: true, status: 200, json: async () => j });
-  if (ruta === '' && metodo === 'GET') return ok({ properties: { title: 'BD' }, sheets: [...hojas].map(([title, h]) => ({ properties: { sheetId: h.id, title } })) });
-  if (ruta === ':batchUpdate') {
-    const replies = cuerpo.requests.map((q) => {
-      if (q.addSheet) { const h = { id: sigId++, filas: [] }; hojas.set(q.addSheet.properties.title, h); return { addSheet: { properties: { sheetId: h.id } } }; }
-      const porId = (id) => [...hojas.values()].find((h) => h.id === id);
-      if (q.deleteDimension) { const r = q.deleteDimension.range; porId(r.sheetId).filas.splice(r.startIndex, r.endIndex - r.startIndex); return {}; }
-      if (q.updateCells) { const r = q.updateCells.range; porId(r.sheetId).filas.length = Math.min(porId(r.sheetId).filas.length, r.startRowIndex); return {}; }
-      throw new Error('petición no imitada');
-    });
-    return ok({ replies });
-  }
-  if (ruta === '/values:batchGet') return ok({ valueRanges: u.searchParams.getAll('ranges').map((r) => ({ values: recortar(parseRango(encodeURIComponent(r)).hoja.filas) })) });
-  if (ruta === '/values:batchUpdate') { for (const d of cuerpo.data) { const r = parseRango(encodeURIComponent(d.range)); escribir(r.hoja, r.fila, r.col, d.values); } return ok({}); }
-  const m = ruta.match(/^\/values\/([^:]+)(:append)?$/);
-  if (m) {
-    const r = parseRango(m[1]);
-    if (m[2]) {
-      // Como Google: la «tabla» acaba en la primera fila vacía; con INSERT_ROWS se insertan filas ahí, sin pisar lo de debajo.
-      let fin = 0; while (fin < r.hoja.filas.length && (r.hoja.filas[fin] || []).some((v) => v !== '' && v != null)) fin++;
-      if (u.searchParams.get('insertDataOption') === 'INSERT_ROWS') r.hoja.filas.splice(fin, 0, ...cuerpo.values.map(() => []));
-      escribir(r.hoja, fin, 0, cuerpo.values); return ok({});
-    }
-    if (metodo === 'PUT') { escribir(r.hoja, r.fila, r.col, cuerpo.values); return ok({}); }
-    return ok({ values: r.hoja.filas.map((f) => (f[r.col] == null || f[r.col] === '' ? [] : [f[r.col]])) });
-  }
-  throw new Error('ruta no imitada: ' + ruta);
-};
+const falsa = hojaFalsa({ Auditorio: [['id', 'fecha', 'actividad', 'MI NOTA'], ['a1', '2026-01-09', 'Ensayo', 'no tocar'], [], ['a2', '2026-01-10', 'Charla', 'tampoco']] });
+const { hojas, peticiones } = falsa;
+conSesion();
+globalThis.fetch = falsa.fetch;
 
 // --- prueba ---
 const almacen = new Almacen(new AdaptadorSheets(new Google('cliente'), 'ID'));
@@ -79,13 +43,18 @@ const a2 = hojas.get('Auditorio').filas.find((f) => f[0] === 'a2');
 assert.equal(a2[6], 50); assert.equal(a2[3], 'tampoco', 'actualizar respeta las columnas añadidas a mano');
 
 await almacen.borrar('visitantes', v.id);
-assert.equal(hojas.get('Visitantes').filas.length, 2);
-assert.equal(hojas.get('Visitantes').filas[1][7], 'MURCIA', 'borra la fila correcta');
+assert.deepEqual(hojas.get('Visitantes').filas[1].filter(Boolean), ['(borrado)'], 'borrar vacía la fila y la marca, sin quitarla');
+assert.equal(hojas.get('Visitantes').filas[2][7], 'MURCIA', 'y no toca la de debajo');
+await almacen.actualizar('auditorio', 'a1', {}); // sin campos que cambiar: no escribe nada
+await almacen.borrar('auditorio', 'a1');
+assert.equal(hojas.get('Auditorio').filas[1][3], '', 'al borrar se vacían también las columnas añadidas a mano');
 await assert.rejects(almacen.actualizar('visitantes', almacen.lista('visitantes')[0].id.replace(/.$/, '_'), {}), /ya no existe/);
 
 await almacen.reemplazar('planning', [{ fecha: '2026-11-14', turno: 'M', persona: 'MARÍA', horas: 2.5 }, { fecha: '2026-11-14', turno: 'T', persona: 'JUANJO', horas: 2.5 }]);
 await almacen.reemplazar('planning', [{ fecha: '2026-11-15', turno: 'M', persona: 'JUANJO', horas: 2.5 }]);
-assert.equal(hojas.get('Planning').filas.length, 2, 'reemplazar vacía antes de escribir');
+const leerPlanning = async () => { const x = new Almacen(new AdaptadorSheets(new Google('cliente'), 'ID')); await x.cargar(); return x.lista('planning').map((p) => `${p.fecha} ${p.persona}`); };
+assert.deepEqual(await leerPlanning(), ['2026-11-15 JUANJO'], 'reemplazar deja solo lo nuevo');
+assert.ok(hojas.get('Planning').filas.length <= 3, 'y limpia las filas borradas');
 
 // Si Google falla, el cambio se deshace en la app
 const real = globalThis.fetch;
@@ -106,7 +75,7 @@ assert.deepEqual(visH().filter((f) => f[1] === '2026-11-16').map((f) => f[5]), [
 const otros = await almacen.crearVarios('visitantes', [4, 5, 6, 7].map((n) => ({ fecha: '2026-11-17', visitantes: n })));
 let antes = peticiones.length;
 await almacen.borrarVarios('visitantes', [otros[0].id, otros[2].id]);
-assert.equal(peticiones.slice(antes).filter((p) => p.startsWith('POST :batchUpdate')).length, 1, 'borrarVarios: un solo batchUpdate');
+assert.equal(peticiones.slice(antes).filter((p) => p.includes('batchUpdate')).length, 1, 'borrarVarios: un solo envío');
 assert.deepEqual(visH().filter((f) => f[1] === '2026-11-17').map((f) => f[5]), [5, 7], 'borrarVarios quita las filas correctas');
 antes = peticiones.length;
 await almacen.actualizarVarios('visitantes', [{ id: otros[1].id, cambios: { visitantes: 50 } }, { id: otros[3].id, cambios: { visitantes: 70 } }]);
@@ -118,16 +87,16 @@ let avisos = 0; const quitarOyente = almacen.alCambiar((t) => { if (t === 'datos
 await almacen.lote(async () => { await almacen.actualizar('visitantes', otros[1].id, { visitantes: 51 }); await almacen.actualizar('visitantes', otros[3].id, { visitantes: 71 }); });
 assert.equal(avisos, 1, 'lote: un solo aviso'); quitarOyente();
 
-// reemplazar escribe antes de vaciar: si la escritura falla, la pestaña sigue como estaba
+// reemplazar añade antes de borrar: si añadir falla, la pestaña sigue como estaba
 const plAntes = JSON.stringify(hojas.get('Planning').filas);
 const real0 = globalThis.fetch;
-globalThis.fetch = async (url, op = {}) => (op.method === 'PUT' ? { ok: false, status: 500, json: async () => ({ error: { message: 'fallo al escribir' } }) } : real0(url, op));
+globalThis.fetch = async (url, op = {}) => (String(url).includes(':append') ? { ok: false, status: 500, json: async () => ({ error: { message: 'fallo al escribir' } }) } : real0(url, op));
 await assert.rejects(almacen.reemplazar('planning', [{ fecha: '2026-12-01', turno: 'M', persona: 'X', horas: 1 }]), /fallo al escribir/);
 globalThis.fetch = real0;
 assert.equal(JSON.stringify(hojas.get('Planning').filas), plAntes, 'reemplazar fallido no deja la pestaña vacía');
 assert.equal(almacen.lista('planning').length, 1, 'y en la app sigue lo de antes');
 await almacen.reemplazar('planning', []);
-assert.equal(hojas.get('Planning').filas.length, 1, 'reemplazar con nada deja solo la cabecera');
+assert.deepEqual(await leerPlanning(), [], 'reemplazar con nada lo borra todo');
 await almacen.reemplazar('planning', [{ fecha: '2026-11-15', turno: 'M', persona: 'JUANJO', horas: 2.5 }]);
 
 // Si falla un cambio, se deshace solo ese (no los que se hicieron mientras tanto)

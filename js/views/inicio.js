@@ -1,6 +1,7 @@
 // Portada: lo que hay hoy y en los próximos días.
 import { MESES, DIAS, hoyISO, sumarDias, claveMes, diaSemana, partes, num, fechaLarga } from '../schema.js';
 import { h, cabecera, fmt, vacio } from '../ui.js';
+import { persona } from '../equipo.js';
 
 const dato = (etiqueta, valor, detalle) => h('div', { class: 'dato' }, h('span', { class: 'dato-etiqueta' }, etiqueta), h('span', { class: 'dato-valor' }, valor), detalle ? h('span', { class: 'dato-detalle' }, detalle) : null);
 const diaCorto = (f) => `${DIAS[diaSemana(f)].slice(0, 3)} ${partes(f).d}`;
@@ -14,7 +15,7 @@ export function render(ctx) {
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || String(a.hora).localeCompare(String(b.hora)));
   const reservas = proximas('reservas', 'cancelada'), actos = proximas('auditorio', 'cancelado');
   const turnos = almacen.lista('planning').filter((p) => p.fecha === hoy && p.persona !== 'CERRADO');
-  const equipo = (t) => turnos.filter((p) => p.turno === t).map((p) => p.persona).join(', ') || '—';
+  const equipo = (t) => { const l = turnos.filter((p) => p.turno === t); return l.length ? h('span', { class: 'personas' }, l.map((p) => persona(ctx, p.persona))) : '—'; };
   const sinAsistencia = almacen.lista('reservas').filter((r) => r.fecha < hoy && r.estado !== 'cancelada' && r.reales === '').length
     + almacen.lista('auditorio').filter((r) => r.fecha < hoy && r.estado !== 'cancelado' && r.asistentes === '').length;
 

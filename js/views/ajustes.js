@@ -3,6 +3,7 @@ import { COLECCIONES, MESES, claveMes, hoyISO, partes } from '../schema.js';
 import { leerConfig, guardarConfig } from '../config.js';
 import { detectar, IMPORTADORES } from '../excel.js';
 import { h, cabecera, formulario, modal, toast, intentar, cargarXLSX, descargar, confirmar, fmt } from '../ui.js';
+import { equipo, asegurarEquipo, siguienteColor, normNombre, PALETA } from '../equipo.js';
 
 const NOMBRES = { visitantes: 'Datos estadísticos (visitantes)', reservas: 'Reservas', auditorio: 'Auditorio', planning: 'Planning' };
 const mesTexto = (clave) => `${MESES[Number(clave.slice(5)) - 1].toLowerCase()} ${clave.slice(0, 4)}`;
@@ -49,6 +50,53 @@ async function importar(ctx, archivos) {
       } }, 'Importar') : null,
     ],
   });
+}
+
+// --- equipo: nombres y colores del planning ---
+function tarjetaEquipo(ctx) {
+  const { almacen } = ctx;
+  const caja = h('section', { class: 'tarjeta' });
+  const pintar = () => {
+    const lista = equipo(ctx);
+    const cambiarColor = (p, color) => intentar(async () => {
+      await asegurarEquipo(ctx);
+      const reg = almacen.lista('equipo').find((x) => x.nombre === p.nombre);
+      if (reg) await almacen.actualizar('equipo', reg.id, { color });
+    }, `Color de ${p.nombre} guardado`).then(pintar);
+    const quitar = async (p) => {
+      if (!await confirmar(`¿Quitar a ${p.nombre} del equipo? Sus turnos ya puestos en el planning se conservan, pero sin color.`, 'Quitar')) return;
+      await intentar(async () => {
+        await asegurarEquipo(ctx);
+        const reg = almacen.lista('equipo').find((x) => x.nombre === p.nombre);
+        if (reg) await almacen.borrar('equipo', reg.id);
+      }, `${p.nombre} quitado del equipo`);
+      pintar();
+    };
+    const filas = lista.map((p) => {
+      const selector = h('input', { type: 'color', value: p.color || PALETA[0], 'aria-label': `Color de ${p.nombre}`, onchange: (e) => cambiarColor(p, e.target.value) });
+      return h('li', { class: 'equipo-fila' },
+        h('label', { class: 'equipo-color', title: 'Cambiar el color' }, selector),
+        h('span', { class: 'persona', style: `--c:${p.color}` }, p.nombre),
+        h('span', { class: 'equipo-muestras' }, PALETA.map((c) => h('button', { type: 'button', class: `muestra${c.toLowerCase() === String(p.color).toLowerCase() ? ' elegida' : ''}`, style: `--c:${c}`, 'aria-label': `Poner el color ${c} a ${p.nombre}`, onclick: () => cambiarColor(p, c) }))),
+        h('button', { class: 'btn pequeno peligro', type: 'button', onclick: () => quitar(p) }, 'Quitar'));
+    });
+    const nombre = h('input', { type: 'text', placeholder: 'Nombre', 'aria-label': 'Nombre de la persona', autocomplete: 'off' });
+    const anadir = async () => {
+      const n = normNombre(nombre.value);
+      if (!n) return nombre.focus();
+      if (equipo(ctx).some((p) => p.nombre === n)) return toast(`${n} ya está en el equipo`, 'error');
+      const color = siguienteColor(ctx);
+      if (await intentar(async () => { await asegurarEquipo(ctx); await almacen.crear('equipo', { nombre: n, color }); }, `${n} añadido al equipo`)) { pintar(); caja.querySelector('.equipo-alta input')?.focus(); }
+    };
+    nombre.addEventListener('keydown', (e) => { if (e.key === 'Enter') anadir(); });
+    caja.replaceChildren(
+      h('h2', {}, 'Equipo', h('span', { class: 'contador' }, `${lista.length} ${lista.length === 1 ? 'persona' : 'personas'}`)),
+      h('p', {}, 'Cada persona tiene un color para verla de un vistazo en el planning. Toca un color para cambiarlo o el cuadro de la izquierda para elegir cualquier otro.'),
+      lista.length ? h('ul', { class: 'equipo-lista' }, filas) : h('p', { class: 'vacio' }, 'No hay nadie en el equipo.'),
+      h('div', { class: 'equipo-alta' }, nombre, h('button', { class: 'btn primario', type: 'button', onclick: anadir }, 'Añadir persona')));
+  };
+  pintar();
+  return caja;
 }
 
 export function render(ctx) {
@@ -121,5 +169,5 @@ export function render(ctx) {
       h('button', { class: 'btn', type: 'button', onclick: () => restaurar.click() }, 'Restaurar una copia…'),
       h('button', { class: 'btn primario', type: 'button', onclick: copia }, 'Descargar copia')));
 
-  return h('div', { class: 'vista estrecha' }, cabecera('Ajustes'), conexion, importacion, seguridad);
+  return h('div', { class: 'vista estrecha' }, cabecera('Ajustes'), tarjetaEquipo(ctx), conexion, importacion, seguridad);
 }

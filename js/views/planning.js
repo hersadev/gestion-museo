@@ -1,9 +1,10 @@
 // Planning mensual del equipo: quién trabaja cada mañana y cada tarde, y cuántas horas.
 import { DIAS, claveMes, iso, diaSemana, diasDelMes, sumarDias, hoyISO, num, fechaLarga, partes } from '../schema.js';
 import { h, tabla, cabecera, modal, intentar, selectorMes, fmt, toast } from '../ui.js';
+import { nombresEquipo, colorDe, persona } from '../equipo.js';
 
 const unicos = (l) => [...new Set(l.filter(Boolean))];
-const personasDe = (ctx) => unicos([...ctx.cfg.equipo, ...ctx.almacen.lista('planning').map((p) => p.persona)]).filter((p) => p !== 'CERRADO');
+const personasDe = (ctx) => unicos([...nombresEquipo(ctx), ...ctx.almacen.lista('planning').map((p) => p.persona)]).filter((p) => p !== 'CERRADO');
 
 // Sustituye todos los turnos de un día por los indicados.
 async function guardarDia(almacen, fecha, turnos) {
@@ -17,8 +18,12 @@ function editarDia(ctx, fecha) {
   const cerrado = h('input', { type: 'checkbox', id: 'pl-cerrado', checked: actuales.some((p) => p.persona === 'CERRADO') });
   const bloques = {};
   const fila = (t = {}) => {
+    // El punto de color sigue al nombre que se escribe
+    const punto = h('span', { class: 'punto', 'aria-hidden': 'true' });
+    const pintarPunto = (v) => { const c = colorDe(ctx, v); punto.style.setProperty('--c', c || 'transparent'); punto.classList.toggle('vacio', !c); };
+    pintarPunto(t.persona);
     const el = h('div', { class: 'fila-turno' },
-      h('input', { 'aria-label': 'Persona', list: 'pl-personas', value: t.persona || '', placeholder: 'Persona' }),
+      h('div', { class: 'con-punto' }, punto, h('input', { 'aria-label': 'Persona', list: 'pl-personas', value: t.persona || '', placeholder: 'Persona', oninput: (e) => pintarPunto(e.target.value) })),
       h('input', { 'aria-label': 'Horas', type: 'number', min: 0, step: 0.5, value: t.horas ?? '', placeholder: 'Horas', class: 'mini' }),
       h('input', { 'aria-label': 'Nota', value: t.nota || '', placeholder: 'Nota (taller, permiso…)' }),
       h('button', { class: 'icono', type: 'button', 'aria-label': 'Quitar', onclick: () => el.remove() }, '✕'));
@@ -82,7 +87,7 @@ export function render(ctx) {
     const cerrado = turnos.some((p) => p.persona === 'CERRADO');
     const grupo = (t, nombre) => {
       const l = turnos.filter((p) => p.turno === t && p.persona !== 'CERRADO');
-      return l.length ? h('div', { class: 'pl-turno' }, h('span', { class: 'pl-etq' }, nombre), l.map((p) => h('span', { class: 'pl-persona', title: p.nota || null }, p.persona, p.horas !== '' ? h('small', {}, ` ${fmt(p.horas)} h`) : null, p.nota ? h('small', {}, ` · ${p.nota}`) : null))) : null;
+      return l.length ? h('div', { class: 'pl-turno' }, h('span', { class: 'pl-etq' }, nombre), l.map((p) => h('span', { class: 'pl-persona', title: p.nota || null }, persona(ctx, p.persona, p.horas !== '' ? h('small', {}, ` ${fmt(p.horas)} h`) : null, p.nota ? h('small', {}, ` · ${p.nota}`) : null)))) : null;
     };
     return h('td', { class: `pl-dia${fuera ? ' fuera' : ''}${f === hoy ? ' hoy' : ''}` },
       fuera ? null : h('button', { type: 'button', class: 'pl-boton', 'aria-label': `Editar ${fechaLarga(f)}`, onclick: () => editarDia(ctx, f) },
@@ -101,6 +106,6 @@ export function render(ctx) {
         h('td', { class: 'pl-copiar no-imprimir' }, h('button', { class: 'btn pequeno', type: 'button', title: 'Rellena los días vacíos de esta semana con los turnos de la semana anterior', onclick: () => copiarSemana(s) }, 'Copiar semana anterior'))))))),
     h('section', { class: 'tarjeta estrecha' }, h('h2', {}, 'Horas del mes'),
       horas.size ? tabla([
-        { t: 'Persona', v: (x) => x.persona }, { t: 'Turnos', v: (x) => x.turnos, clase: 'num' }, { t: 'Horas', v: (x) => fmt(x.horas), clase: 'num' },
+        { t: 'Persona', v: (x) => persona(ctx, x.persona) }, { t: 'Turnos', v: (x) => x.turnos, clase: 'num' }, { t: 'Horas', v: (x) => fmt(x.horas), clase: 'num' },
       ], [...horas.values()].sort((a, b) => b.horas - a.horas)) : h('p', { class: 'vacio' }, 'Sin turnos este mes. Pulsa un día para rellenarlo.')));
 }

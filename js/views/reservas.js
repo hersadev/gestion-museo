@@ -2,12 +2,13 @@
 import { TIPOS_RESERVA, DIAS, claveMes, iso, diaSemana, partes, hoyISO, num, fechaLarga } from '../schema.js';
 import { h, formulario, tabla, cabecera, vacio, modal, confirmar, intentar, selectorMes, fmt } from '../ui.js';
 import { esTaller, abrirTaller } from './talleres.js';
+import { nombresEquipo } from '../equipo.js';
 
 const unicos = (l) => [...new Set(l.map((x) => String(x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
 function campos(ctx) {
   const res = ctx.almacen.lista('reservas');
-  const equipo = unicos([...ctx.cfg.equipo, ...res.map((r) => r.guia)]);
+  const equipo = unicos([...nombresEquipo(ctx), ...res.map((r) => r.guia)]);
   return [
     { k: 'fecha', etiqueta: 'Fecha', tipo: 'date', ancho: 1, obligatorio: true },
     { k: 'hora', etiqueta: 'Hora de llegada', tipo: 'time', ancho: 1 },

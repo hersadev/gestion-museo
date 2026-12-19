@@ -26,6 +26,11 @@ export const COLECCIONES = {
     campos: ['id', 'fecha', 'turno', 'hora', 'asistentes', 'actividad', 'estado'],
     numericos: ['asistentes'],
   },
+  equipo: {
+    hoja: 'Equipo',
+    campos: ['id', 'nombre', 'color'],
+    numericos: [],
+  },
   planning: {
     hoja: 'Planning',
     campos: ['id', 'fecha', 'turno', 'persona', 'horas', 'nota'],

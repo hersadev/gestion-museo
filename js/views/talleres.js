@@ -4,6 +4,7 @@
 import { CODIGOS, DIAS, claveMes, iso, diaSemana, partes, hoyISO, num, fechaLarga, turnoDeHora } from '../schema.js';
 import { SUGERENCIAS, tipoSugerido } from '../geo.js';
 import { h, formulario, tabla, cabecera, vacio, modal, confirmar, intentar, selectorMes, fmt } from '../ui.js';
+import { nombresEquipo } from '../equipo.js';
 
 export const esTaller = (r) => r.tipo === 'TALLER' || num(r.plazas) > 0;
 
@@ -71,7 +72,7 @@ async function sincronizar(almacen, tallerId) {
 function editarTaller(ctx, taller, alGuardar) {
   const nuevo = !taller.id;
   const res = ctx.almacen.lista('reservas');
-  const equipo = unicos([...ctx.cfg.equipo, ...res.map((r) => r.guia)]);
+  const equipo = unicos([...nombresEquipo(ctx), ...res.map((r) => r.guia)]);
   const f = formulario([
     { k: 'actividad', etiqueta: 'Nombre del taller', lista: unicos(res.filter(esTaller).map((r) => r.actividad)), ancho: 4, obligatorio: true },
     { k: 'descripcion', etiqueta: 'Descripción breve', tipo: 'textarea', filas: 2, ancho: 4, ayuda: 'Qué se hace, para qué edades…' },

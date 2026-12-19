@@ -1,0 +1,40 @@
+// Equipo del museo: nombres y color de cada persona (se usa en Planning y como sugerencia en Reservas y Talleres).
+// Se guarda en la colección «equipo»; mientras esté vacía se usan los nombres de config.js con los colores por defecto.
+import { h } from './ui.js';
+
+// Paleta categórica por defecto: ocho tonos que se distinguen bien entre sí (también con daltonismo), en orden fijo.
+export const PALETA = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+
+export const normNombre = (s) => String(s || '').trim().toUpperCase();
+
+export function equipo(ctx) {
+  const guardado = ctx.almacen.lista('equipo');
+  if (guardado.length) return guardado;
+  return ctx.cfg.equipo.map((nombre, i) => ({ id: '', nombre: normNombre(nombre), color: PALETA[i % PALETA.length] }));
+}
+
+export const nombresEquipo = (ctx) => equipo(ctx).map((p) => p.nombre);
+
+export function colorDe(ctx, nombre) {
+  const n = normNombre(nombre);
+  return equipo(ctx).find((p) => p.nombre === n)?.color || '';
+}
+
+// Primer color de la paleta que nadie usa todavía (si están todos, el primero: se puede cambiar en Ajustes).
+export function siguienteColor(ctx) {
+  const usados = new Set(equipo(ctx).map((p) => p.color.toLowerCase()));
+  return PALETA.find((c) => !usados.has(c)) || PALETA[0];
+}
+
+// La primera vez que se cambia algo, se guardan los nombres de config.js para que la lista sea la de la hoja.
+export async function asegurarEquipo(ctx) {
+  if (ctx.almacen.lista('equipo').length) return;
+  const base = equipo(ctx).map(({ nombre, color }) => ({ nombre, color }));
+  if (base.length) await ctx.almacen.crearVarios('equipo', base);
+}
+
+/** Nombre de una persona con su color (una barra a la izquierda y un fondo suave; el texto sigue en el color normal). */
+export const persona = (ctx, nombre, ...extra) => {
+  const c = colorDe(ctx, nombre);
+  return h('span', { class: `persona${c ? '' : ' sin-color'}`, style: c ? `--c:${c}` : null }, nombre, ...extra);
+};

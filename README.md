@@ -29,7 +29,9 @@ Antes de guardar nada se muestra un resumen con los avisos de lo que no se ha po
 
 ## Cómo se guardan los datos en Drive
 
-Una sola hoja de cálculo con una pestaña por sección (`Visitantes`, `Reservas`, `Inscritos`, `Auditorio`, `Planning`).
+Una sola hoja de cálculo con una pestaña por sección (`Visitantes`, `Reservas`, `Inscritos`, `Auditorio`, `Equipo`, `Planning`).
+En `Equipo` están los nombres del equipo y su color en el planning; se cambian desde **Ajustes → Equipo** (mientras esté
+vacía se usan los nombres de `js/config.js`).
 Los talleres son filas de `Reservas` (tipo `TALLER`, con plazas) y sus inscripciones están en `Inscritos`. Los registros
 de `Visitantes` que crea un taller al pasar lista llevan en la columna `origen` el id de la inscripción.
 Cada fila es un registro y la primera fila son los nombres de las columnas. Se puede abrir y consultar en Drive
@@ -80,7 +82,8 @@ visitantes. Están en `.gitignore` para que no se suban; no hay que quitarlas de
 ```
 index.html          página única
 css/app.css         estilos (claro y oscuro)
-js/config.js        IDs de Google y nombres del equipo
+js/config.js        IDs de Google y nombres iniciales del equipo
+js/equipo.js        equipo y colores del planning
 js/schema.js        colecciones, campos y códigos
 js/geo.js           clasificación de la procedencia (Molina / Región / provincia / país)
 js/stats.js         cálculo de las estadísticas y texto del informe

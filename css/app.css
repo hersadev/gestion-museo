@@ -162,6 +162,26 @@ table.planning th { text-align: center; }
 .pl-turno { display: flex; flex-direction: column; font-size: .82rem; line-height: 1.3; }
 .pl-etq { color: var(--tinta-2); font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; }
 .pl-persona small { color: var(--tinta-2); }
+.pl-persona .persona { display: block; margin-top: 2px; }
+
+/* Persona con su color: barra a la izquierda y fondo suave; el texto conserva su color para leerse siempre bien */
+.persona { display: inline-block; padding: 1px 6px 1px 6px; border-left: 3px solid var(--c, var(--borde-fuerte)); border-radius: 3px; background: color-mix(in srgb, var(--c, transparent) 16%, transparent); color: var(--tinta); }
+.persona.sin-color { border-left-style: dashed; background: none; }
+.personas { display: flex; flex-wrap: wrap; gap: 6px; }
+.punto { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--c, transparent); }
+.punto.vacio { border: 1px dashed var(--borde-fuerte); }
+.con-punto { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.equipo-lista { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; }
+.equipo-fila { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--borde); flex-wrap: wrap; }
+.equipo-fila .persona { min-width: 120px; font-weight: 600; }
+.equipo-fila .btn { margin-left: auto; }
+.equipo-color { display: inline-flex; cursor: pointer; }
+.equipo-color input { width: 36px; height: 36px; padding: 2px; border: 1px solid var(--borde-fuerte); border-radius: 6px; background: var(--superficie); cursor: pointer; }
+.equipo-muestras { display: flex; gap: 6px; flex-wrap: wrap; }
+.muestra { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--superficie); outline: 1px solid var(--borde); background: var(--c); cursor: pointer; padding: 0; }
+.muestra.elegida { outline: 2px solid var(--tinta); }
+.equipo-alta { display: flex; gap: 8px; margin-top: 14px; }
+.equipo-alta input { max-width: 260px; }
 .pl-copiar { width: 120px; vertical-align: middle; text-align: center; }
 .pl-copiar .btn { white-space: normal; }
 .fila-turno { display: grid; grid-template-columns: 1.2fr 76px 1.5fr 32px; gap: 6px; margin-bottom: 6px; align-items: center; }
@@ -245,6 +265,8 @@ details.plegable .form { margin-top: 10px; }
 
   /* Zonas táctiles de al menos 40 px */
   .icono { width: 40px; height: 40px; }
+  .muestra { width: 30px; height: 30px; }
+  .equipo-muestras { gap: 8px; }
   .btn { min-height: 40px; }
   .btn.pequeno { min-height: 34px; padding: 5px 11px; }
   .enlace { display: inline-block; padding: 8px 0 8px 8px; margin: -8px 0; }
@@ -296,7 +318,7 @@ details.plegable .form { margin-top: 10px; }
   .form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ancho-2, .ancho-3, .ancho-4 { grid-column: span 2; }
   .fila-turno { grid-template-columns: 1fr 70px 32px; }
-  .fila-turno input:nth-of-type(3) { grid-column: 1 / 3; grid-row: 2; }
+  .fila-turno > input:nth-of-type(2) { grid-column: 1 / 3; grid-row: 2; }
   .barra-etiqueta { max-width: 110px; }
 }
 

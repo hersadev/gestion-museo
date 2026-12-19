@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { Google, AdaptadorSheets } from '../js/sheets.js';
 import { Almacen } from '../js/store.js';
+import { COLECCIONES } from '../js/schema.js';
 
 // --- hoja de cálculo falsa ---
 const hojas = new Map(); // título → { id, filas: [[…]] }
@@ -52,7 +53,7 @@ globalThis.fetch = async (url, op = {}) => {
 // --- prueba ---
 const almacen = new Almacen(new AdaptadorSheets(new Google('cliente'), 'ID'));
 await almacen.cargar();
-assert.deepEqual([...hojas.keys()].sort(), ['Auditorio', 'Inscritos', 'Planning', 'Reservas', 'Visitantes'], 'crea las pestañas que faltan');
+assert.deepEqual([...hojas.keys()].sort(), Object.values(COLECCIONES).map((c) => c.hoja).sort(), 'crea las pestañas que faltan');
 assert.deepEqual(hojas.get('Visitantes').filas[0].slice(0, 3), ['id', 'fecha', 'turno'], 'escribe las cabeceras');
 assert.deepEqual(hojas.get('Auditorio').filas[0], ['id', 'fecha', 'actividad', 'MI NOTA', 'turno', 'hora', 'asistentes', 'estado'], 'añade los campos que faltan sin mover los existentes');
 assert.equal(almacen.lista('auditorio').length, 2, 'lee las filas aunque haya una en blanco en medio');

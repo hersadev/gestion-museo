@@ -26,11 +26,27 @@ export function hojaFalsa(inicial = {}) {
   function responder(u, ruta, metodo, cuerpo) {
     const ok = (j) => ({ ok: true, status: 200, json: async () => j });
     if (ruta === '' && metodo === 'GET') return ok({ properties: { title: 'BD' }, sheets: [...hojas].map(([title, h]) => ({ properties: { sheetId: h.id, title } })) });
-    if (ruta === ':batchUpdate') {
+    // Como Google: si una petición del lote falla, no se aplica ninguna.
+    const copia = ruta === ':batchUpdate' ? structuredClone([...hojas]) : null;
+    if (ruta === ':batchUpdate') try {
       const replies = cuerpo.requests.map((q) => {
-        if (q.addSheet) { const h = { id: sigId++, filas: [] }; hojas.set(q.addSheet.properties.title, h); return { addSheet: { properties: { sheetId: h.id } } }; }
+        if (q.addSheet) {
+          // Como Google: no puede haber dos pestañas con el mismo nombre.
+          if (hojas.has(q.addSheet.properties.title)) throw Object.assign(new Error('ya existe'), { status: 400 });
+          const h = { id: sigId++, filas: [], propiedades: q.addSheet.properties, formato: [] };
+          hojas.set(q.addSheet.properties.title, h); return { addSheet: { properties: { sheetId: h.id } } };
+        }
         if (q.deleteDimension) { const r = q.deleteDimension.range; porId(r.sheetId).filas.splice(r.startIndex, r.endIndex - r.startIndex); return {}; }
-        if (q.updateCells) { const r = q.updateCells.range; porId(r.sheetId).filas.length = Math.min(porId(r.sheetId).filas.length, r.startRowIndex); return {}; }
+        if (q.updateCells) {
+          const r = q.updateCells.range, h = porId(r.sheetId);
+          if (!q.updateCells.rows) { h.filas.length = Math.min(h.filas.length, r.startRowIndex); return {}; }
+          // Una fórmula se guarda tal cual (la hoja falsa no la calcula).
+          q.updateCells.rows.forEach((f, i) => f.values.forEach((v, j) => { const u = v.userEnteredValue; (h.filas[r.startRowIndex + i] ||= [])[r.startColumnIndex + j] = u.formulaValue ?? u.stringValue ?? u.numberValue; }));
+          return {};
+        }
+        // Formato: no cambia los valores; se apunta para poder comprobarlo.
+        const formato = ['repeatCell', 'updateDimensionProperties', 'addConditionalFormatRule', 'addProtectedRange'].find((k) => q[k]);
+        if (formato) { const r = q[formato].range || q[formato].rule?.ranges[0] || q[formato].protectedRange?.range; porId(r.sheetId).formato.push(formato); return {}; }
         if (q.deleteDuplicates) {
           // Como Google: sin columnas de comparación se compara la fila entera, sin distinguir mayúsculas.
           const r = q.deleteDuplicates.range, h = porId(r.sheetId);
@@ -47,6 +63,10 @@ export function hojaFalsa(inicial = {}) {
         throw new Error('petición no imitada: ' + Object.keys(q));
       });
       return ok({ replies });
+    } catch (e) {
+      if (!e.status) throw e;
+      hojas.clear(); for (const [k, v] of copia) hojas.set(k, v);
+      return { ok: false, status: e.status, json: async () => ({ error: { message: e.message } }) };
     }
     if (ruta === '/values:batchGet') return ok({ valueRanges: u.searchParams.getAll('ranges').map((r) => ({ values: recortarTodo(parseRango(encodeURIComponent(r)).hoja.filas) })) });
     if (ruta === '/values:batchUpdate') { for (const d of cuerpo.data) { const r = parseRango(encodeURIComponent(d.range)); escribir(r.hoja, r.fila, r.col, d.values); } return ok({}); }

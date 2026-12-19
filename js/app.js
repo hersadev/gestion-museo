@@ -155,7 +155,7 @@ function pantallaConectar(error) {
 
 async function cargar() {
   pantalla(h('p', { class: 'cargando' }, 'Cargando datos…'));
-  try { await ctx.almacen.cargar({ limpiar: true }); }
+  try { await ctx.almacen.cargar({ limpiar: true, vistas: true }); }
   catch (e) {
     if (e.name === 'SesionCaducada') return pantallaConectar();
     console.error(e);

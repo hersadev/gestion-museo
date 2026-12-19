@@ -40,6 +40,19 @@ con normalidad, y añadir columnas propias a la derecha (la app no las toca). No
 pestañas ni el de las columnas, ni borrar la columna `id`, ni ordenar o insertar filas a mano mientras la app esté
 abierta en algún ordenador (la app localiza cada registro por su número de fila justo antes de escribir).
 
+### Pestañas para leer en Drive
+
+Delante de las de datos están **Visitantes por mes**, **Reservas por mes**, **Auditorio por mes** y **Planning por mes**,
+pensadas para quien abra la hoja en Drive. Cada una muestra los registros de su sección ordenados: el mes más
+reciente arriba, cada mes con una fila de título y sus totales (visitantes y registros, reservas y asistentes, actos,
+horas de cada persona), los días en orden y los códigos con su nombre (`P` → Presencial, `VG` → Visita guiada…).
+
+Son de solo lectura: las calcula una fórmula a partir de las pestañas de datos, sin copiar ni mover nada, así que se
+ponen al día solas. Si se intenta escribir en ellas, Google avisa. La app las crea si faltan y vuelve a escribir sus
+fórmulas cada vez que se abre; si alguien las borra o las estropea, vuelven a salir bien la próxima vez. Para
+cambiar algo, hay que hacerlo en la app (o en la pestaña de datos). Lo que se manda o se archiva sigue siendo la
+**Hoja Excel del mes** de Estadísticas, con el formato de siempre.
+
 Al borrar algo desde la app, su fila no se quita en ese momento: se vacía y en la columna `id` queda `(borrado)`.
 Esas filas se quitan solas la próxima vez que alguien abre la app (y al importar o restaurar una copia).
 
@@ -132,6 +145,7 @@ js/stats.js         cálculo de las estadísticas y texto del informe
 js/excel.js         importación de las plantillas y exportación de la hoja mensual
 js/store.js         almacén en memoria y modo local
 js/sheets.js        inicio de sesión de Google y lectura/escritura en la hoja de Drive
+js/vistas.js        pestañas de solo lectura de la hoja de Drive (una fórmula cada una)
 js/views/           una pantalla por archivo
 vendor/             SheetJS (lectura y escritura de Excel)
 tests/              comprobaciones
@@ -143,8 +157,10 @@ tests/              comprobaciones
 node tests/verificar.mjs      # importa las plantillas reales y compara abril con el informe enviado
 node tests/sheets.mjs         # lectura/escritura en Sheets contra una imitación de la API
 node tests/dos-ordenadores.mjs  # dos ordenadores a la vez contra la misma hoja (cambios cruzados, carreras)
+node tests/vistas.mjs         # pestañas de lectura: se crean, leen las columnas correctas y no estorban
 ```
 
 `verificar.mjs` necesita la carpeta `Pantillas/`. La conexión real con Google no se puede probar sin un ID de
-cliente: `sheets.mjs` y `dos-ordenadores.mjs` comprueban la lógica contra [tests/hoja-falsa.mjs](tests/hoja-falsa.mjs),
-no el servicio de Google.
+cliente: `sheets.mjs`, `dos-ordenadores.mjs` y `vistas.mjs` comprueban la lógica contra [tests/hoja-falsa.mjs](tests/hoja-falsa.mjs),
+no el servicio de Google. La hoja falsa no calcula fórmulas: cómo se ven las pestañas de lectura solo se puede
+comprobar en una hoja de Google de verdad.

@@ -12,8 +12,9 @@
 // Las filas «(borrado)», todas iguales, se quitan al abrir la app con una sola petición de Google que elimina
 // filas repetidas (deleteDuplicates): va por contenido, no por número de fila, así que no puede quitar otra.
 import { COLECCIONES } from './schema.js';
+import { BORRADO, letra, VISTAS, formulaVista, propiedadesVista, formatoVista } from './vistas.js';
 
-export const BORRADO = '(borrado)';
+export { BORRADO };
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
 const ALCANCE = 'https://www.googleapis.com/auth/spreadsheets';
@@ -114,7 +115,6 @@ export class Google {
   }
 }
 
-const letra = (i) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
 const rango = (hoja, a1) => encodeURIComponent(`'${hoja}'!${a1}`);
 
 // Si alguien escribe a mano una fecha u hora en la hoja, Google la guarda como número de serie
@@ -133,8 +133,9 @@ export class AdaptadorSheets {
 
   #api(ruta, op) { return this.g.api(`/${this.id}${ruta}`, op); }
 
-  // limpiar: además, quita de la hoja las filas borradas (se hace al abrir la app, no en cada actualización).
-  async cargar({ limpiar = false } = {}) {
+  // Al abrir la app (no en cada actualización): limpiar quita de la hoja las filas borradas y vistas prepara
+  // las pestañas de lectura.
+  async cargar({ limpiar = false, vistas = false } = {}) {
     const meta = await this.#api('', { params: { fields: 'properties.title,sheets.properties(sheetId,title)' } });
     this.titulo = meta.properties?.title || '';
     for (const s of meta.sheets || []) this.hojaId[s.properties.title] = s.properties.sheetId;
@@ -146,7 +147,23 @@ export class AdaptadorSheets {
       r.replies.forEach((rep, i) => { this.hojaId[faltan[i][1].hoja] = rep.addSheet.properties.sheetId; });
     }
 
-    return this.leer(Object.keys(COLECCIONES), { limpiar });
+    const datos = await this.leer(Object.keys(COLECCIONES), { limpiar });
+    // Son solo para leer en Drive: si fallan, la app funciona igual.
+    if (vistas) await this.#prepararVistas().catch((e) => console.warn('No se han podido preparar las pestañas de lectura', e));
+    return datos;
+  }
+
+  // Crea las pestañas de lectura que falten (ver vistas.js) y escribe sus fórmulas con las columnas de ahora.
+  async #prepararVistas() {
+    const faltan = VISTAS.filter((v) => !(v.hoja in this.hojaId));
+    if (faltan.length) {
+      const r = await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: faltan.map((v) => ({ addSheet: { properties: propiedadesVista(v) } })) } });
+      r.replies.forEach((rep, i) => { this.hojaId[faltan[i].hoja] = rep.addSheet.properties.sheetId; });
+    }
+    const formulas = VISTAS.map((v) => ({ updateCells: {
+      range: { sheetId: this.hojaId[v.hoja], startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 },
+      rows: [{ values: [{ userEnteredValue: { formulaValue: formulaVista(v, this.cab[v.col]) } }] }], fields: 'userEnteredValue' } }));
+    await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: [...faltan.flatMap((v) => formatoVista(this.hojaId[v.hoja])), ...formulas] } });
   }
 
   // Lee de nuevo solo esas pestañas (todas en una petición).

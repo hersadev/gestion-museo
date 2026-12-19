@@ -332,6 +332,9 @@ details.plegable .form { margin-top: 10px; }
   .barra-etiqueta { max-width: 110px; }
 }
 
+/* Sin margen de página, el navegador no tiene dónde escribir la dirección de la web, la fecha ni el título (los pone
+   en ese margen). El margen lo pone el contenido, repetido en cada hoja (clone). */
+@page { margin: 0; }
 @media print {
   .superior, .no-imprimir, .toasts { display: none !important; }
   /* De los controles de la cabecera solo se imprime el mes que se está viendo («Noviembre 2026»). */
@@ -339,7 +342,7 @@ details.plegable .form { margin-top: 10px; }
   .selector-mes { border: 0; padding: 0; }
   .selector-mes strong { font-size: 1.1rem; }
   #app { display: block; }
-  #principal { padding: 0; max-width: none; }
+  #principal { padding: 12mm 14mm; max-width: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   body { background: #fff; }
   .tarjeta, .dato { box-shadow: none; break-inside: avoid; }
   .barra { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

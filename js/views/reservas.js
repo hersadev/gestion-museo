@@ -1,6 +1,7 @@
 // Reservas de visitas guiadas, talleres y actividades, con su lista de inscritos.
 import { TIPOS_RESERVA, DIAS, claveMes, iso, diaSemana, partes, hoyISO, num, fechaLarga } from '../schema.js';
 import { h, formulario, tabla, cabecera, vacio, modal, confirmar, intentar, selectorMes, fmt } from '../ui.js';
+import { esTaller, abrirTaller } from './talleres.js';
 
 const unicos = (l) => [...new Set(l.map((x) => String(x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
@@ -120,7 +121,7 @@ export function render(ctx) {
       { t: 'Guía', v: (r) => r.guia },
       { t: 'Estado', v: estadoDe },
     ], lista, {
-      alPulsar: (r) => editar(ctx, r),
+      alPulsar: (r) => (esTaller(r) ? abrirTaller(ctx, r) : editar(ctx, r)),
       pie: [{ v: `${activas.length} actividades`, cols: 5 }, { v: fmt(activas.reduce((s, r) => s + num(r.previstos), 0)), clase: 'num' }, { v: fmt(activas.reduce((s, r) => s + num(r.reales), 0)), clase: 'num' }, { v: '', cols: 2 }],
     }) : vacio('No hay reservas este mes.'),
     h('p', { class: 'nota' }, 'Los «participantes reales» de este mes son los que el informe cuenta como visitas guiadas con reserva.'));

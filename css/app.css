@@ -195,6 +195,39 @@ details ul { margin: 6px 0 0; padding-left: 20px; font-size: .875rem; max-height
   .dato.principal { grid-column: 1 / -1; }
   .barra-aviso { padding: 10px 16px; }
 }
+/* ---------- talleres ---------- */
+.talleres { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.tarjeta.taller { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; cursor: pointer; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px 16px; box-shadow: var(--sombra); }
+.tarjeta.taller:hover { border-color: var(--borde-fuerte); }
+.tarjeta.taller:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.tarjeta.taller.hoy { border-color: var(--acento); box-shadow: inset 4px 0 0 var(--acento); }
+.tarjeta.taller.cancelado { opacity: .6; }
+.taller-cuando { font-size: .8rem; font-weight: 600; color: var(--tinta-2); text-transform: uppercase; letter-spacing: .03em; }
+.taller-nombre { font-weight: 650; font-size: 1.05rem; line-height: 1.25; }
+.taller-desc { color: var(--tinta-2); font-size: .9rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.taller-pie { margin-top: auto; padding-top: 6px; display: flex; flex-direction: column; gap: 8px; }
+.taller-etqs { display: flex; flex-wrap: wrap; gap: 6px; }
+.plazas { display: flex; flex-direction: column; gap: 5px; }
+.plazas .barra-pista { display: block; height: 8px; }
+.plazas-texto { font-size: .9rem; }
+.plazas.mini .plazas-texto { font-size: .85rem; color: var(--tinta-2); }
+.ficha-cabeza { display: flex; flex-direction: column; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--borde); }
+.ficha-cabeza p { margin: 0; }
+.ficha-desc { color: var(--tinta-2); }
+.ficha-etqs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ficha-taller h3 { margin-top: 18px; }
+.ficha-taller .tabla-caja { margin: 0; }
+.asistencia { display: flex; gap: 6px; flex-wrap: wrap; }
+.asistencia .btn.si { background: var(--ok-suave); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+.asistencia .btn.no { background: var(--superficie-2); border-color: var(--borde-fuerte); color: var(--tinta-2); font-weight: 600; text-decoration: line-through; }
+.sin-lista { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; }
+.sin-lista .nota { flex-basis: 100%; margin: 0; }
+.alta { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--borde); }
+details.plegable { border: 1px solid var(--borde); border-radius: var(--radio); padding: 10px 14px; }
+details.plegable summary { cursor: pointer; font-weight: 600; }
+details.plegable[open] summary { margin-bottom: 8px; }
+details.plegable .form { margin-top: 10px; }
+
 /* ---------- móvil ---------- */
 @media (max-width: 640px) {
   /* Cabecera: no se queda fija (ocupa mucho) y las secciones se reparten en dos filas, todas a la vista */
@@ -230,6 +263,9 @@ details ul { margin: 6px 0 0; padding-left: 20px; font-size: .875rem; max-height
   .apilable td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; overflow-wrap: anywhere; }
   .apilable td:empty { display: none; }
   .apilable td.largo { grid-column: 1 / -1; }
+  .apilable tr:has(td.quitar) { position: relative; }
+  .apilable tr:has(td.quitar) td:first-child { padding-right: 40px; }
+  .apilable td.quitar { position: absolute; top: 6px; right: 6px; }
   .apilable td[data-etq]::before { content: attr(data-etq); display: block; font-size: .72rem; font-weight: 600; color: var(--tinta-2); text-transform: uppercase; letter-spacing: .03em; }
   .apilable tbody tr:last-child td { border: 0; }
   .apilable tfoot tr { background: var(--superficie-2); grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); }

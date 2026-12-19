@@ -7,6 +7,7 @@ Aplicación web para llevar desde un mismo sitio lo que hasta ahora estaba en cu
 | **Visitantes** | `Datos Estadísticos` | Registro diario de visitantes con los mismos códigos (P/TLF/E, edades, R/V/T, VG/L/I…). |
 | **Estadísticas** | las sumas a mano de cada mes | Todas las cifras del apartado 4 del informe mensual, el texto listo para pegar y la hoja del mes en Excel. |
 | **Reservas** | `Reservas` | Visitas guiadas, talleres y actividades, con lista de inscritos y asistencia. |
+| **Talleres** | las listas de inscritos de `Reservas` | Talleres con plazas, acompañantes (talleres familiares) e inscripción; el día del taller se pasa lista y quienes vienen se apuntan solos en Visitantes. |
 | **Auditorio** | `AUDITORIO` | Actos del auditorio y nº de asistentes. |
 | **Planning** | `PLANNING MUDEM` | Turnos de mañana y tarde, y horas por persona. |
 
@@ -29,6 +30,8 @@ Antes de guardar nada se muestra un resumen con los avisos de lo que no se ha po
 ## Cómo se guardan los datos en Drive
 
 Una sola hoja de cálculo con una pestaña por sección (`Visitantes`, `Reservas`, `Inscritos`, `Auditorio`, `Planning`).
+Los talleres son filas de `Reservas` (tipo `TALLER`, con plazas) y sus inscripciones están en `Inscritos`. Los registros
+de `Visitantes` que crea un taller al pasar lista llevan en la columna `origen` el id de la inscripción.
 Cada fila es un registro y la primera fila son los nombres de las columnas. Se puede abrir y consultar en Drive
 con normalidad, y añadir columnas propias a la derecha (la app no las toca). No hay que cambiar el nombre de las
 pestañas ni el de las columnas, ni borrar la columna `id`.
@@ -65,7 +68,9 @@ a la pestaña pasados unos minutos).
 ## Publicarla en GitHub Pages
 
 1. Crear un repositorio y subir esta carpeta.
-2. En el repositorio: **Settings → Pages → Deploy from a branch**, rama `main`, carpeta `/ (root)`.
+2. En el repositorio: **Settings → Pages → Source: GitHub Actions**. Cada push a `main` publica la web con
+   [.github/workflows/pages.yml](.github/workflows/pages.yml), que añade `?v=<commit>` a los CSS y JS para que el
+   navegador no siga usando archivos antiguos de su caché.
 
 **Importante:** las carpetas `Pantillas/` y `Ejemplo Informes/` contienen nombres, teléfonos y correos de
 visitantes. Están en `.gitignore` para que no se suban; no hay que quitarlas de ahí.

@@ -4,17 +4,21 @@
 export const COLECCIONES = {
   visitantes: {
     hoja: 'Visitantes',
-    campos: ['id', 'fecha', 'turno', 'hora', 'contacto', 'visitantes', 'edad', 'procedencia', 'tipo', 'categoria', 'conocido', 'observaciones'],
+    // origen: id del inscrito de un taller cuando el registro lo crea «pasar lista» (vacío en los demás)
+    campos: ['id', 'fecha', 'turno', 'hora', 'contacto', 'visitantes', 'edad', 'procedencia', 'tipo', 'categoria', 'conocido', 'observaciones', 'origen'],
     numericos: ['visitantes'],
   },
   reservas: {
     hoja: 'Reservas',
-    campos: ['id', 'fecha', 'hora', 'tipo', 'actividad', 'centro', 'curso', 'localidad', 'contacto', 'email', 'telefono', 'previstos', 'reales', 'atendio', 'guia', 'idioma', 'estado', 'observaciones'],
-    numericos: ['previstos', 'reales'],
+    // Los talleres son reservas con plazas: descripción, límite, si vienen acompañados y cómo se apuntan en Visitantes (vis*).
+    campos: ['id', 'fecha', 'hora', 'tipo', 'actividad', 'centro', 'curso', 'localidad', 'contacto', 'email', 'telefono', 'previstos', 'reales', 'atendio', 'guia', 'idioma', 'estado', 'observaciones',
+      'descripcion', 'plazas', 'acompanados', 'maxAcompanantes', 'visEdad', 'visConocido', 'visCategoria', 'visContacto'],
+    numericos: ['previstos', 'reales', 'plazas', 'maxAcompanantes'],
   },
   inscritos: {
     hoja: 'Inscritos',
-    campos: ['id', 'reservaId', 'nombre', 'ninos', 'adultos', 'contacto', 'asistentes', 'notas'],
+    // En los talleres: nombre = participante, acompanantes = nombres separados por «|», presentado = si / no.
+    campos: ['id', 'reservaId', 'nombre', 'ninos', 'adultos', 'contacto', 'asistentes', 'notas', 'acompanantes', 'procedencia', 'presentado'],
     numericos: ['ninos', 'adultos', 'asistentes'],
   },
   auditorio: {

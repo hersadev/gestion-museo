@@ -77,7 +77,8 @@ export function render(ctx) {
     const err = h('p', { class: 'error', role: 'alert' });
     const m = modal({
       titulo: 'Editar registro', ancho: 640,
-      contenido: [h('div', { class: 'form' }, h('div', { class: 'campo ancho-2' }, h('label', { class: 'etiqueta', for: 'ed-fecha' }, 'Fecha'), fecha)), fe.el, err],
+      contenido: [r.origen ? h('p', { class: 'aviso' }, 'Este registro lo creó un taller al pasar lista. Si cambias la asistencia o los datos del taller en Talleres, se vuelve a escribir.') : null,
+        h('div', { class: 'form' }, h('div', { class: 'campo ancho-2' }, h('label', { class: 'etiqueta', for: 'ed-fecha' }, 'Fecha'), fecha)), fe.el, err],
       acciones: [
         h('button', { class: 'btn peligro izquierda', type: 'button', onclick: async () => { if (await confirmar('¿Eliminar este registro de visitantes?')) { m.cerrar(); intentar(() => almacen.borrar('visitantes', r.id), 'Registro eliminado'); } } }, 'Eliminar'),
         h('button', { class: 'btn', type: 'button', onclick: () => m.cerrar() }, 'Cancelar'),

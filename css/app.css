@@ -244,6 +244,7 @@ details ul { margin: 6px 0 0; padding-left: 20px; font-size: .875rem; max-height
 .ficha-etqs { display: flex; flex-wrap: wrap; gap: 6px; }
 .ficha-taller h3 { margin-top: 18px; }
 .ficha-taller .tabla-caja { margin: 0; }
+.ficha-taller.ocupado { opacity: .6; cursor: progress; transition: opacity .15s .2s; }
 .asistencia { display: flex; gap: 6px; flex-wrap: wrap; }
 .asistencia .btn.si { background: var(--ok-suave); border-color: var(--ok); color: var(--ok); font-weight: 600; }
 .asistencia .btn.no { background: var(--superficie-2); border-color: var(--borde-fuerte); color: var(--tinta-2); font-weight: 600; text-decoration: line-through; }

@@ -19,20 +19,29 @@ export const acompanantes = (i) => String(i.acompanantes || '').split('|').map((
 const personas = (i) => num(i.ninos) + num(i.adultos) || 1;
 // si / no / '' (sin marcar). Las listas antiguas solo tienen el nº de asistentes.
 const asistencia = (i) => i.presentado || (i.asistentes === '' ? '' : num(i.asistentes) > 0 ? 'si' : 'no');
+// Inscripción hecha desde esta pantalla (lleva procedencia o la marca de asistencia). Las antiguas, apuntadas en
+// Reservas con niños/adultos/asistentes, ya se contaron en su día: no crean registros en Visitantes.
+const deLaLista = (i) => !!(i.presentado || i.procedencia);
+// Personas que vinieron de una inscripción: las de la lista nueva por su marca; las antiguas por su nº de asistentes.
+const personasQueVinieron = (i) => (i.presentado ? (i.presentado === 'si' ? personas(i) : 0) : num(i.asistentes));
+const maxAcomp = (t) => Math.min(10, Math.max(1, Math.floor(num(t.maxAcompanantes)) || 1));
+const limpiarNombre = (s) => String(s || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 
 function resumen(almacen, t) {
   const ins = inscritosDe(almacen, t);
   const vinieron = ins.filter((i) => asistencia(i) === 'si');
   return {
     ins, inscritos: ins.length, personas: ins.reduce((s, i) => s + personas(i), 0),
-    vinieron: vinieron.length, personasVinieron: vinieron.reduce((s, i) => s + personas(i), 0),
+    vinieron: vinieron.length, personasVinieron: ins.reduce((s, i) => s + personasQueVinieron(i), 0),
     marcados: ins.filter((i) => asistencia(i)).length,
+    nueva: ins.some(deLaLista),
   };
 }
 
 function estadoTaller(almacen, t, hoy = hoyISO()) {
   const r = resumen(almacen, t), plazas = num(t.plazas);
   if (t.estado === 'cancelada') return h('span', { class: 'etq gris' }, 'Cancelado');
+  if (t.estado === 'pendiente' && t.fecha >= hoy) return h('span', { class: 'etq aviso' }, 'Por confirmar');
   if (t.fecha > hoy) return plazas && r.inscritos >= plazas ? h('span', { class: 'etq aviso' }, 'Completo') : h('span', { class: 'etq ok' }, 'Inscripción abierta');
   if (t.fecha === hoy) return h('span', { class: 'etq aviso' }, 'Hoy · pasar lista');
   if (r.inscritos && r.marcados < r.inscritos) return h('span', { class: 'etq aviso' }, 'Falta pasar lista');
@@ -43,17 +52,33 @@ function estadoTaller(almacen, t, hoy = hoyISO()) {
 /**
  * Deja Visitantes y los totales de la reserva de acuerdo con la lista:
  * un registro por inscripción presentada (origen = id del inscrito), ninguno para las demás.
+ * Las llamadas de un mismo taller van en cola: cada una ve lo que dejó la anterior.
+ *   forzar: campos que se vuelven a poner aunque se hayan corregido a mano en Visitantes
+ *           (los que acaban de cambiar en «Editar taller»).
  */
-async function sincronizar(almacen, tallerId) {
+const colas = new Map();
+export function sincronizar(almacen, tallerId, opciones = {}) {
+  const p = (colas.get(tallerId) || Promise.resolve()).then(() => almacen.lote(() => sincronizarYa(almacen, tallerId, opciones)));
+  colas.set(tallerId, p.catch(() => {}));
+  return p;
+}
+
+async function sincronizarYa(almacen, tallerId, { forzar = [] } = {}) {
   const t = almacen.lista('reservas').find((r) => r.id === tallerId);
   if (!t) return;
   const r = resumen(almacen, t);
   const vis = almacen.lista('visitantes');
   const hora = t.hora || '';
+  // Un taller aplazado a una fecha futura todavía no ha tenido visitantes.
+  const yaFue = t.fecha <= hoyISO() && t.estado !== 'cancelada';
+  const crear = [], actualizar = [], borrar = [];
+  // Se actualiza siempre lo que depende del taller y de la inscripción; lo demás solo al crear el registro
+  // (o si cambia en «Editar taller»), para no deshacer las correcciones hechas a mano en Visitantes.
+  const siempre = ['fecha', 'hora', 'turno', 'visitantes', 'procedencia', 'tipo', ...forzar];
   for (const i of r.ins) {
     const previo = vis.find((v) => v.origen === i.id);
-    const vino = asistencia(i) === 'si' && t.estado !== 'cancelada';
-    if (!vino) { if (previo) await almacen.borrar('visitantes', previo.id); continue; }
+    const vino = yaFue && deLaLista(i) && i.presentado === 'si';
+    if (!vino) { if (previo) borrar.push(previo.id); continue; }
     const procedencia = String(i.procedencia || 'MOLINA').toUpperCase();
     const reg = {
       fecha: t.fecha, hora, turno: hora ? turnoDeHora(hora) : 'M', visitantes: personas(i),
@@ -61,11 +86,20 @@ async function sincronizar(almacen, tallerId) {
       tipo: tipoSugerido(procedencia) || 'R', categoria: t.visCategoria || 'VG', conocido: t.visConocido || 'Y',
       observaciones: `TALLER: ${t.actividad || 'sin nombre'}`, origen: i.id,
     };
-    if (!previo) await almacen.crear('visitantes', reg);
-    else if (Object.keys(reg).some((k) => String(previo[k]) !== String(reg[k]))) await almacen.actualizar('visitantes', previo.id, reg);
+    if (!previo) { crear.push(reg); continue; }
+    // El tipo solo sigue a la procedencia si esta ha cambiado.
+    const campos = siempre.filter((k) => k !== 'tipo' || String(previo.procedencia) !== procedencia || forzar.includes('tipo'));
+    const cambios = Object.fromEntries(campos.filter((k) => String(previo[k]) !== String(reg[k])).map((k) => [k, reg[k]]));
+    if (Object.keys(cambios).length) actualizar.push({ id: previo.id, cambios });
   }
-  const cambios = { previstos: r.ins.length ? r.personas : t.previstos, reales: r.marcados ? r.personasVinieron : t.reales };
-  if (cambios.previstos !== t.previstos || cambios.reales !== t.reales) await almacen.actualizar('reservas', t.id, cambios);
+  if (borrar.length) await almacen.borrarVarios('visitantes', borrar);
+  if (actualizar.length) await almacen.actualizarVarios('visitantes', actualizar);
+  if (crear.length) await almacen.crearVarios('visitantes', crear);
+
+  // Totales de la reserva. Si el taller no tiene lista de la app (p. ej. uno importado), se respetan los que tenga.
+  if (!r.nueva) return;
+  const cambios = { previstos: r.personas, reales: r.marcados && yaFue ? r.personasVinieron : '' };
+  if (String(cambios.previstos) !== String(t.previstos) || String(cambios.reales) !== String(t.reales)) await almacen.actualizar('reservas', t.id, cambios);
 }
 
 // ---- crear / editar el taller ----
@@ -78,11 +112,11 @@ function editarTaller(ctx, taller, alGuardar) {
     { k: 'descripcion', etiqueta: 'Descripción breve', tipo: 'textarea', filas: 2, ancho: 4, ayuda: 'Qué se hace, para qué edades…' },
     { k: 'fecha', etiqueta: 'Fecha', tipo: 'date', ancho: 1, obligatorio: true },
     { k: 'hora', etiqueta: 'Hora', tipo: 'time', ancho: 1, obligatorio: true },
-    { k: 'plazas', etiqueta: 'Plazas (participantes)', tipo: 'number', min: 1, paso: 1, ancho: 1, obligatorio: true },
+    { k: 'plazas', etiqueta: 'Plazas (participantes)', tipo: 'number', min: 1, max: 500, paso: 1, entero: true, ancho: 1, obligatorio: true },
     { k: 'guia', etiqueta: 'Quién lo imparte', lista: equipo, ancho: 1 },
     { k: 'acompanados', etiqueta: '¿Tienen que venir acompañados?', tipo: 'botones', opciones: [['no', 'No'], ['si', 'Sí']], ancho: 2, inicial: 'no' },
-    { k: 'maxAcompanantes', etiqueta: 'Máx. acompañantes', tipo: 'number', min: 1, paso: 1, ancho: 1, inicial: 1 },
-    { k: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: [['confirmada', 'Programado'], ['cancelada', 'Cancelado']], ancho: 1, inicial: 'confirmada' },
+    { k: 'maxAcompanantes', etiqueta: 'Máx. acompañantes', tipo: 'number', min: 1, max: 10, paso: 1, entero: true, ancho: 1, inicial: 1 },
+    { k: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: [['confirmada', 'Programado'], ['pendiente', 'Por confirmar'], ['cancelada', 'Cancelado']], ancho: 1, inicial: 'confirmada' },
   ], taller);
   const fv = formulario([
     { k: 'visEdad', etiqueta: 'Edad', tipo: 'botones', opciones: opciones('edad'), ancho: 4, inicial: taller.acompanados === 'si' ? 'F' : 'G' },
@@ -106,16 +140,26 @@ function editarTaller(ctx, taller, alGuardar) {
   const err = h('p', { class: 'error', role: 'alert' });
   const guardar = async () => {
     const v = { ...f.leer(), ...fv.leer() };
-    err.textContent = f.validar() || (v.plazas < 1 ? 'Las plazas deben ser 1 o más' : '');
-    if (v.acompanados === 'si' && !(v.maxAcompanantes >= 1)) err.textContent ||= 'Indica cuántos acompañantes puede traer cada participante';
+    err.textContent = f.validar();
+    if (v.acompanados === 'si' && v.maxAcompanantes === '') err.textContent ||= 'Indica cuántos acompañantes puede traer cada participante';
     if (err.textContent) return;
     if (v.acompanados !== 'si') v.maxAcompanantes = '';
     if (nuevo) v.tipo = 'TALLER';
+    // Si cambia la fecha, las marcas de asistencia ya no valen (eran de otro día).
+    const marcadas = nuevo || v.fecha === taller.fecha ? [] : inscritosDe(ctx.almacen, taller).filter((i) => i.presentado || i.asistentes !== '');
+    if (marcadas.length && !await confirmar(`Al cambiar la fecha se borrará la asistencia marcada de ${marcadas.length} ${marcadas.length === 1 ? 'inscripción' : 'inscripciones'} y sus registros en Visitantes. ¿Seguir?`, 'Cambiar fecha')) return;
+    // Los datos para Visitantes que cambien aquí se aplican también a los registros ya creados.
+    const VIS = { visEdad: 'edad', visConocido: 'conocido', visCategoria: 'categoria', visContacto: 'contacto', actividad: 'observaciones' };
+    const forzar = nuevo ? [] : Object.entries(VIS).filter(([k]) => String(v[k] ?? '') !== String(taller[k] ?? '')).map(([, c]) => c);
     m.cerrar();
     let id = taller.id;
     const ok = await intentar(async () => {
-      if (nuevo) id = (await ctx.almacen.crear('reservas', v)).id;
-      else { await ctx.almacen.actualizar('reservas', taller.id, v); await sincronizar(ctx.almacen, taller.id); }
+      if (nuevo) { id = (await ctx.almacen.crear('reservas', v)).id; return; }
+      await ctx.almacen.lote(async () => {
+        await ctx.almacen.actualizar('reservas', taller.id, v);
+        if (marcadas.length) await ctx.almacen.actualizarVarios('inscritos', marcadas.map((i) => ({ id: i.id, cambios: { presentado: '', asistentes: '' } })));
+        await sincronizar(ctx.almacen, taller.id, { forzar });
+      });
     }, nuevo ? 'Taller creado' : 'Cambios guardados');
     if (ok) { const p = partes(v.fecha); ctx.estado.anio = p.y; ctx.estado.mes = p.m; ctx.redibujar(); alGuardar?.(id); }
   };
@@ -139,20 +183,30 @@ export function abrirTaller(ctx, taller) {
   const caja = h('div', { class: 'ficha-taller' });
   let t = taller;
 
-  const marcar = (i, valor) => intentar(async () => {
+  // Mientras se guarda un cambio, la ficha no admite otro (evita dobles clics y cambios cruzados).
+  let ocupado = false;
+  const enCurso = async (fn, aviso) => {
+    if (ocupado) return false;
+    ocupado = true; caja.inert = true; caja.classList.add('ocupado');
+    try { return await intentar(fn, aviso); } finally { ocupado = false; caja.inert = false; caja.classList.remove('ocupado'); pintar(); }
+  };
+
+  const marcar = (i, valor) => enCurso(async () => {
     await almacen.actualizar('inscritos', i.id, { presentado: valor, asistentes: valor === 'si' ? personas(i) : valor === 'no' ? 0 : '' });
     await sincronizar(almacen, t.id);
-  }).then(pintar);
+  });
 
   const quitar = async (i) => {
     if (!await confirmar(`¿Quitar a ${i.nombre} de la lista?`, 'Quitar')) return;
-    await intentar(async () => {
-      const v = almacen.lista('visitantes').find((x) => x.origen === i.id);
-      if (v) await almacen.borrar('visitantes', v.id);
+    await enCurso(() => almacen.lote(async () => {
+      const v = almacen.lista('visitantes').filter((x) => x.origen === i.id).map((x) => x.id);
+      if (v.length) await almacen.borrarVarios('visitantes', v);
       await almacen.borrar('inscritos', i.id);
-      await sincronizar(almacen, t.id);
-    }, 'Inscripción quitada');
-    pintar();
+      // Si era la última, los previstos y reales vuelven a quedar en blanco.
+      const quedan = inscritosDe(almacen, t).length;
+      if (!quedan && deLaLista(i)) await almacen.actualizar('reservas', t.id, { previstos: '', reales: '' });
+      else await sincronizar(almacen, t.id);
+    }), 'Inscripción quitada');
   };
 
   function pintar() {
@@ -160,7 +214,7 @@ export function abrirTaller(ctx, taller) {
     if (!t) { m.cerrar(); return; }
     m.el.querySelector('header h2').textContent = t.actividad || 'Taller';
     const hoy = hoyISO(), r = resumen(almacen, t), plazas = num(t.plazas), libres = Math.max(0, plazas - r.inscritos);
-    const conAcomp = t.acompanados === 'si', maxA = Math.max(1, num(t.maxAcompanantes) || 1);
+    const conAcomp = t.acompanados === 'si', maxA = maxAcomp(t);
     const puedeLista = t.fecha <= hoy && t.estado !== 'cancelada';
 
     const cabeza = h('div', { class: 'ficha-cabeza' },
@@ -200,7 +254,12 @@ export function abrirTaller(ctx, taller) {
       const n = h('input', { type: 'number', min: 0, class: 'mini', value: t.reales, 'aria-label': 'Personas que vinieron' });
       return h('div', { class: 'sin-lista' },
         h('label', {}, 'Si no hubo lista, ¿cuántas personas vinieron? ', n),
-        h('button', { class: 'btn pequeno', type: 'button', onclick: () => intentar(() => almacen.actualizar('reservas', t.id, { reales: n.value === '' ? '' : Number(n.value) }), 'Asistencia anotada').then(pintar) }, 'Guardar'),
+        h('button', { class: 'btn pequeno', type: 'button', onclick: () => {
+          const x = n.value === '' ? '' : Number(n.value);
+          if (x !== '' && !(Number.isInteger(x) && x >= 0)) { n.setCustomValidity('Pon un número entero, 0 o más'); n.reportValidity(); return; }
+          n.setCustomValidity('');
+          enCurso(() => almacen.actualizar('reservas', t.id, { reales: x }), 'Asistencia anotada');
+        } }, 'Guardar'),
         h('p', { class: 'nota' }, 'Cuenta para el informe del mes, pero no crea registros en Visitantes (apúntalos allí si hace falta).'));
     }
 
@@ -220,12 +279,18 @@ export function abrirTaller(ctx, taller) {
         proc.addEventListener('focus', () => proc.select());
         const errI = h('p', { class: 'error', role: 'alert' });
         const inscribir = async () => {
+          if (ocupado) return;
           errI.textContent = fi.validar();
           if (errI.textContent) return;
           const v = fi.leer();
-          const acomp = conAcomp ? Array.from({ length: maxA }, (_, n) => v[`a${n}`]).filter(Boolean) : [];
-          const reg = { reservaId: t.id, nombre: v.nombre, contacto: v.contacto, procedencia: v.procedencia.toUpperCase(), notas: v.notas, acompanantes: acomp.join(' | '), ninos: 1, adultos: acomp.length, presentado: '', asistentes: '' };
-          if (await intentar(async () => { await almacen.crear('inscritos', reg); await sincronizar(almacen, t.id); }, `${v.nombre} inscrito/a`)) pintar();
+          // Se vuelve a mirar si quedan plazas: puede haberse llenado mientras se rellenaba el formulario.
+          const ahora = almacen.lista('reservas').find((x) => x.id === t.id);
+          if (ahora && num(ahora.plazas) && inscritosDe(almacen, ahora).length >= num(ahora.plazas)) { errI.textContent = 'El taller se acaba de llenar.'; return; }
+          const acomp = conAcomp ? Array.from({ length: maxA }, (_, n) => limpiarNombre(v[`a${n}`])).filter(Boolean) : [];
+          const reg = { reservaId: t.id, nombre: limpiarNombre(v.nombre), contacto: v.contacto, procedencia: (v.procedencia || 'MOLINA').toUpperCase(), notas: v.notas, acompanantes: acomp.join(' | '), ninos: 1, adultos: acomp.length, presentado: '', asistentes: '' };
+          if (!reg.nombre) { errI.textContent = 'Falta el nombre del participante'; return; }
+          if (conAcomp && !acomp.length) { errI.textContent = 'Falta el adulto que le acompaña'; return; }
+          await enCurso(async () => { await almacen.crear('inscritos', reg); await sincronizar(almacen, t.id); }, `${reg.nombre} inscrito/a`);
           caja.querySelector('.alta input')?.focus();
         };
         alta = h('section', { class: 'alta' }, h('h3', {}, 'Inscribir'), fi.el, errI,
@@ -240,11 +305,11 @@ export function abrirTaller(ctx, taller) {
     const enVis = almacen.lista('visitantes').filter((v) => r.ins.some((i) => i.id === v.origen));
     if (!await confirmar(`¿Eliminar el taller «${t.actividad}» y sus ${r.inscritos} inscripciones?${enVis.length ? ` También se quitarán sus ${enVis.length} registros de Visitantes.` : ''}`)) return;
     m.cerrar();
-    intentar(async () => {
-      for (const v of enVis) await almacen.borrar('visitantes', v.id);
-      for (const i of r.ins) await almacen.borrar('inscritos', i.id);
+    intentar(() => almacen.lote(async () => {
+      if (enVis.length) await almacen.borrarVarios('visitantes', enVis.map((v) => v.id));
+      if (r.ins.length) await almacen.borrarVarios('inscritos', r.ins.map((i) => i.id));
       await almacen.borrar('reservas', t.id);
-    }, 'Taller eliminado');
+    }), 'Taller eliminado');
   };
 
   const m = modal({

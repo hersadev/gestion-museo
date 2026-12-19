@@ -57,6 +57,8 @@ export const CODIGOS = {
   espacio: [['MUS', 'Museo'], ['EXP', 'Exposición temporal'], ['MET', 'Meteorito'], ['AUD', 'Auditorio'], ['TAL', 'Taller'],
     ['IMUS', 'Info MUS'], ['IEXP', 'Info Expo Temporal']],
 };
+// Los espacios de quien solo viene a preguntar.
+export const ESPACIOS_INFO = ['IMUS', 'IEXP'];
 
 // Lista de códigos de un campo de varios valores («MUS, EXP» → ['MUS', 'EXP']).
 export const varios = (v) => String(v ?? '').toUpperCase().split(/[\s,|]+/).filter(Boolean);

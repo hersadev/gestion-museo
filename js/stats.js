@@ -1,5 +1,5 @@
 // Estadísticas mensuales de visitantes: las mismas cifras que pide el apartado 4 del informe mensual.
-import { CODIGOS, MESES, DIAS, claveMes, diaSemana, num, iso, turnoDeHora } from './schema.js';
+import { CODIGOS, ESPACIOS_INFO, MESES, DIAS, claveMes, diaSemana, num, iso, turnoDeHora, varios } from './schema.js';
 import { clasificar } from './geo.js';
 
 export const pct = (n, total, dec = 1) => (total ? ((n / total) * 100).toFixed(dec).replace('.', ',').replace(/,0+$/, '') : '0') + '%';
@@ -16,7 +16,27 @@ function porCodigo(regs, campo) {
   return { filas, sinDato: total - conocidos };
 }
 
-export function calcular({ visitantes = [], reservas = [], auditorio = [] }, anio, mes) {
+// Visitantes por espacio. Quien va a varios cuenta en cada uno, así que aquí las sumas pueden pasar del total.
+function porEspacio(regs) {
+  const personas = (l) => l.reduce((s, r) => s + num(r.visitantes), 0);
+  const filas = CODIGOS.espacio.map(([codigo, etiqueta]) => ({ codigo, etiqueta, n: personas(regs.filter((r) => varios(r.espacio).includes(codigo))) }));
+  return {
+    filas,
+    sinDato: personas(regs.filter((r) => !varios(r.espacio).length)),
+    repartidos: regs.some((r) => varios(r.espacio).length > 1),
+    // Quien solo ha venido a preguntar: todos sus espacios son de información.
+    soloInfo: personas(regs.filter((r) => { const l = varios(r.espacio); return l.length && l.every((c) => ESPACIOS_INFO.includes(c)); })),
+  };
+}
+
+// Incidencias del mes: cuántas, cuántas sin seguir el cumplimiento o sin foto, y dónde.
+function deIncidencias(lista) {
+  const lugares = new Map();
+  for (const r of lista) sumar(lugares, String(r.lugar || '').trim() || '(sin lugar)', 1);
+  return { total: lista.length, sinCumplimiento: lista.filter((r) => r.cumplimiento === 'no').length, sinFoto: lista.filter((r) => r.foto === 'no').length, lugares: ordenar(lugares) };
+}
+
+export function calcular({ visitantes = [], reservas = [], auditorio = [], incidencias = [] }, anio, mes) {
   const clave = iso(anio, mes, 1).slice(0, 7);
   const regs = visitantes.filter((r) => claveMes(r.fecha) === clave && num(r.visitantes) > 0);
   const total = regs.reduce((s, r) => s + num(r.visitantes), 0);
@@ -62,7 +82,8 @@ export function calcular({ visitantes = [], reservas = [], auditorio = [] }, ani
     anio, mes, nombreMes: MESES[mes - 1], total, registros: regs.length,
     espanoles, extranjeros,
     contacto: porCodigo(regs, 'contacto'), edad: porCodigo(regs, 'edad'), conocido: porCodigo(regs, 'conocido'),
-    tipo: porCodigo(regs, 'tipo'), categoria,
+    tipo: porCodigo(regs, 'tipo'), categoria, espacios: porEspacio(regs),
+    incidencias: deIncidencias(incidencias.filter((r) => claveMes(r.fecha) === clave)),
     region, molina, restoRegion, municipios: ordenar(municipios),
     otrasProvincias, provincias: ordenar(provincias), paises: ordenar(paises),
     sinClasificar: ordenar(sinClasificar), sinClasificarTotal: tot(sinClasificar),

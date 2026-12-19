@@ -1,5 +1,5 @@
 // Registro diario de visitantes (sustituye a la hoja «Datos Estadísticos»).
-import { CODIGOS, hoyISO, sumarDias, fechaLarga, turnoDeHora, pad, num, partes, varios } from '../schema.js';
+import { CODIGOS, ESPACIOS_INFO, hoyISO, sumarDias, fechaLarga, turnoDeHora, pad, num, partes, varios } from '../schema.js';
 import { pct } from '../stats.js';
 import { SUGERENCIAS, tipoSugerido } from '../geo.js';
 import { h, formulario, tabla, cabecera, vacio, modal, confirmar, intentar, fmt } from '../ui.js';
@@ -8,7 +8,7 @@ const OBS = ['MUS', 'INFO MUS', 'INFO MOLINA', 'INFO AUDITORIO'];
 const ahora = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 // En los botones se ve el código que ya usáis (P, TLF…) y, al lado, lo que significa.
 // Estos se ven solo por su nombre: su código no le dice nada a quien lo lee.
-const SOLO_NOMBRE = new Set(['IMUS', 'IEXP']);
+const SOLO_NOMBRE = new Set(ESPACIOS_INFO);
 const opciones = (campo) => CODIGOS[campo].map(([c, t]) => [c, c === t ? c : SOLO_NOMBRE.has(c) ? t : `${c} · ${t}`, t]);
 const nombreEspacio = (c) => (SOLO_NOMBRE.has(c) ? CODIGOS.espacio.find(([k]) => k === c)[1] : c);
 

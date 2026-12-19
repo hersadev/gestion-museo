@@ -5,7 +5,7 @@ Aplicación web para llevar desde un mismo sitio lo que hasta ahora estaba en cu
 | Sección | Sustituye a | Qué hace |
 |---|---|---|
 | **Visitantes** | `Datos Estadísticos` | Registro diario de visitantes con los mismos códigos (P/TLF/E, edades, R/V/T, VG/L/I…) y el espacio al que van (museo, exposición temporal, meteorito, auditorio, taller, o Info MUS / Info Expo Temporal para quien solo viene a preguntar; puede ser más de uno), con el desglose del día arriba. |
-| **Estadísticas** | las sumas a mano de cada mes | Todas las cifras del apartado 4 del informe mensual, el texto listo para pegar y la hoja del mes en Excel. |
+| **Estadísticas** | las sumas a mano de cada mes | Todas las cifras del apartado 4 del informe mensual, el texto listo para pegar y la hoja del mes en Excel. Además, los visitantes por espacio (y cuántos solo vinieron a preguntar) y las incidencias del mes. |
 | **Reservas** | `Reservas` | Visitas guiadas, talleres y actividades, con lista de inscritos y asistencia. |
 | **Talleres** | las listas de inscritos de `Reservas` | Talleres con plazas, acompañantes (talleres familiares) e inscripción; el día del taller se pasa lista y quienes vienen se apuntan solos en Visitantes. |
 | **Auditorio** | `AUDITORIO` | Actos del auditorio y nº de asistentes. |
@@ -160,6 +160,7 @@ node tests/verificar.mjs      # importa las plantillas reales y compara abril co
 node tests/sheets.mjs         # lectura/escritura en Sheets contra una imitación de la API
 node tests/dos-ordenadores.mjs  # dos ordenadores a la vez contra la misma hoja (cambios cruzados, carreras)
 node tests/vistas.mjs         # pestañas de lectura: se crean, leen las columnas correctas y no estorban
+node tests/estadisticas.mjs   # espacios (también los de información) e incidencias en Estadísticas
 ```
 
 `verificar.mjs` necesita la carpeta `Pantillas/`. La conexión real con Google no se puede probar sin un ID de

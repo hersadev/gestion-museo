@@ -96,6 +96,9 @@ input:not([type=radio], [type=checkbox]), select, textarea { border: 1px solid v
 textarea { resize: vertical; }
 input.mini { width: 76px; padding: 4px 6px; }
 .segmentos { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Formularios anchos con grupos de botones de dos en dos: cada campo empieza arriba, aunque su vecino ocupe dos líneas */
+.form-ancha { gap: 16px 24px; }
+.form-ancha .campo { justify-content: flex-start; }
 .segmentos label { cursor: pointer; }
 .segmentos input { position: absolute; opacity: 0; pointer-events: none; }
 .segmentos span { display: block; padding: 6px 11px; border: 1px solid var(--borde-fuerte); border-radius: 6px; background: var(--superficie); white-space: nowrap; }

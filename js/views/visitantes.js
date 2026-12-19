@@ -11,22 +11,24 @@ const opciones = (campo) => CODIGOS[campo].map(([c, t]) => [c, c === t ? c : `${
 // En una entrada nueva no se piden hora ni turno: se ponen solos al guardar (solo se ven al editar).
 function campos(v = {}, { nuevo } = {}) {
   return [
-    { k: 'visitantes', etiqueta: 'Nº visitantes', tipo: 'number', min: 1, paso: 1, ancho: nuevo ? 2 : 1, inicial: 1, obligatorio: true },
+    // Rejilla de 4 columnas: arriba los campos de texto y debajo los grupos de botones, de dos en dos.
+    { k: 'visitantes', etiqueta: 'Nº visitantes', tipo: 'number', min: 1, paso: 1, ancho: 1, inicial: 1, obligatorio: true },
     nuevo ? null : { k: 'hora', etiqueta: 'Hora', tipo: 'time', ancho: 1, inicial: ahora(), obligatorio: true },
     nuevo ? null : { k: 'turno', etiqueta: 'Turno', tipo: 'botones', opciones: [['M', 'Mañana'], ['T', 'Tarde']], ancho: 2, inicial: turnoDeHora(v.hora || ahora()) },
-    { k: 'contacto', etiqueta: 'Vía de contacto', tipo: 'botones', opciones: opciones('contacto'), ancho: 4, inicial: 'P', obligatorio: true },
-    { k: 'edad', etiqueta: 'Edad', tipo: 'botones', opciones: opciones('edad'), ancho: 4, obligatorio: true },
-    { k: 'procedencia', etiqueta: 'Procedencia', lista: SUGERENCIAS, ancho: 2, inicial: 'MOLINA', obligatorio: true },
-    { k: 'tipo', etiqueta: 'Tipo de visitante', tipo: 'botones', opciones: opciones('tipo'), ancho: 4, inicial: 'R', obligatorio: true },
-    { k: 'categoria', etiqueta: 'Servicio', tipo: 'botones', opciones: opciones('categoria'), ancho: 4, obligatorio: true },
+    { k: 'procedencia', etiqueta: 'Procedencia', lista: SUGERENCIAS, ancho: nuevo ? 1 : 2, inicial: 'MOLINA', obligatorio: true },
+    { k: 'observaciones', etiqueta: 'Observaciones', lista: OBS, ancho: 2 },
+    { k: 'contacto', etiqueta: 'Vía de contacto', tipo: 'botones', opciones: opciones('contacto'), ancho: 2, inicial: 'P', obligatorio: true },
+    { k: 'tipo', etiqueta: 'Tipo de visitante', tipo: 'botones', opciones: opciones('tipo'), ancho: 2, inicial: 'R', obligatorio: true },
+    { k: 'edad', etiqueta: 'Edad', tipo: 'botones', opciones: opciones('edad'), ancho: 2, obligatorio: true },
+    { k: 'categoria', etiqueta: 'Servicio', tipo: 'botones', opciones: opciones('categoria'), ancho: 2, obligatorio: true },
     { k: 'conocido', etiqueta: '¿Cómo ha conocido el centro?', tipo: 'botones', opciones: opciones('conocido'), ancho: 4, obligatorio: true },
-    { k: 'observaciones', etiqueta: 'Observaciones', lista: OBS, ancho: 4 },
   ].filter(Boolean);
 }
 
 // Formulario con sus automatismos: el turno sigue a la hora y el tipo de visitante a la procedencia.
 function formVisitante(valores, opciones) {
   const f = formulario(campos(valores, opciones), valores);
+  f.el.classList.add('form-ancha');
   f.control('hora')?.addEventListener('change', () => { const v = f.control('hora').value; if (v) f.poner('turno', turnoDeHora(v)); });
   const proc = f.control('procedencia');
   proc.addEventListener('change', () => { proc.value = proc.value.toUpperCase(); const t = tipoSugerido(proc.value); if (t) f.poner('tipo', t); });
@@ -60,7 +62,7 @@ export function render(ctx) {
       intentar(() => almacen.crear('visitantes', { ...v, hora, turno: turnoDeHora(hora), fecha: dia }), `Registrado: ${v.visitantes} ${v.visitantes === 1 ? 'visitante' : 'visitantes'} a las ${hora}`);
     };
     const m = modal({
-      titulo: `Nueva entrada · ${fechaLarga(dia)}`, ancho: 760,
+      titulo: `Nueva entrada · ${fechaLarga(dia)}`, ancho: 1040,
       contenido: [momento, f.el, error],
       acciones: [
         h('button', { class: 'btn', type: 'button', onclick: () => m.cerrar() }, 'Cancelar'),
@@ -76,9 +78,9 @@ export function render(ctx) {
     const fecha = h('input', { type: 'date', value: r.fecha, id: 'ed-fecha' });
     const err = h('p', { class: 'error', role: 'alert' });
     const m = modal({
-      titulo: 'Editar registro', ancho: 640,
+      titulo: 'Editar registro', ancho: 1040,
       contenido: [r.origen ? h('p', { class: 'aviso' }, 'Este registro lo creó un taller al pasar lista. Si cambias la asistencia o los datos del taller en Talleres, se vuelve a escribir.') : null,
-        h('div', { class: 'form' }, h('div', { class: 'campo ancho-2' }, h('label', { class: 'etiqueta', for: 'ed-fecha' }, 'Fecha'), fecha)), fe.el, err],
+        h('div', { class: 'form form-ancha' }, h('div', { class: 'campo ancho-1' }, h('label', { class: 'etiqueta', for: 'ed-fecha' }, 'Fecha'), fecha)), fe.el, err],
       acciones: [
         h('button', { class: 'btn peligro izquierda', type: 'button', onclick: async () => { if (await confirmar('¿Eliminar este registro de visitantes?')) { m.cerrar(); intentar(() => almacen.borrar('visitantes', r.id), 'Registro eliminado'); } } }, 'Eliminar'),
         h('button', { class: 'btn', type: 'button', onclick: () => m.cerrar() }, 'Cancelar'),

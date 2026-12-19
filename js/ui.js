@@ -1,5 +1,5 @@
 // Utilidades de interfaz: creación de elementos, ventanas, avisos y formularios.
-import { MESES } from './schema.js';
+import { MESES, varios } from './schema.js';
 
 /** h('div', {class:'x', onclick: fn}, hijo1, 'texto', [más hijos]) */
 export function h(tag, attrs, ...hijos) {
@@ -69,7 +69,7 @@ export function confirmar(mensaje, textoSi = 'Eliminar') {
 let nForm = 0;
 /**
  * Formulario a partir de una lista de campos:
- *   { k, etiqueta, tipo: 'text'|'number'|'date'|'time'|'email'|'tel'|'textarea'|'select'|'botones', opciones: [[valor, texto]], lista: [...], ancho: 1..4, min, max, entero, obligatorio }
+ *   { k, etiqueta, tipo: 'text'|'number'|'date'|'time'|'email'|'tel'|'textarea'|'select'|'botones'|'casillas', opciones: [[valor, texto]], lista: [...], ancho: 1..4, min, max, entero, obligatorio }
  * Devuelve { el, leer(), poner(k, v), control(k), validar() }.
  */
 export function formulario(campos, valores = {}) {
@@ -85,6 +85,15 @@ export function formulario(campos, valores = {}) {
           h('input', { type: 'radio', name: id, value: valor, checked: String(v) === String(valor) }), h('span', {}, texto))));
       control.leer = () => control.querySelector('input:checked')?.value ?? '';
       control.poner = (x) => control.querySelectorAll('input').forEach((i) => { i.checked = i.value === String(x); });
+      cuerpo = [h('span', { class: 'etiqueta', id: `${id}-l` }, c.etiqueta), control];
+    } else if (c.tipo === 'casillas') {
+      // Como «botones», pero se pueden marcar varios. Se lee y se guarda como «A, B».
+      const marcados = varios(v);
+      control = h('div', { class: 'segmentos', role: 'group', 'aria-labelledby': `${id}-l` },
+        c.opciones.map(([valor, texto, pista]) => h('label', { title: pista || texto },
+          h('input', { type: 'checkbox', name: id, value: valor, checked: marcados.includes(String(valor).toUpperCase()) }), h('span', {}, texto))));
+      control.leer = () => [...control.querySelectorAll('input:checked')].map((i) => i.value).join(', ');
+      control.poner = (x) => { const l = varios(x); control.querySelectorAll('input').forEach((i) => { i.checked = l.includes(i.value.toUpperCase()); }); };
       cuerpo = [h('span', { class: 'etiqueta', id: `${id}-l` }, c.etiqueta), control];
     } else {
       if (c.tipo === 'select') control = h('select', { id }, c.opciones.map(([valor, texto]) => h('option', { value: valor, selected: String(v) === String(valor) }, texto)));

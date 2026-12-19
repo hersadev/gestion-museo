@@ -1,5 +1,6 @@
 // Registro diario de visitantes (sustituye a la hoja «Datos Estadísticos»).
-import { CODIGOS, hoyISO, sumarDias, fechaLarga, turnoDeHora, pad, num, partes } from '../schema.js';
+import { CODIGOS, hoyISO, sumarDias, fechaLarga, turnoDeHora, pad, num, partes, varios } from '../schema.js';
+import { pct } from '../stats.js';
 import { SUGERENCIAS, tipoSugerido } from '../geo.js';
 import { h, formulario, tabla, cabecera, vacio, modal, confirmar, intentar, fmt } from '../ui.js';
 
@@ -21,6 +22,7 @@ function campos(v = {}, { nuevo } = {}) {
     { k: 'tipo', etiqueta: 'Tipo de visitante', tipo: 'botones', opciones: opciones('tipo'), ancho: 2, inicial: 'R', obligatorio: true },
     { k: 'categoria', etiqueta: 'Servicio', tipo: 'botones', opciones: opciones('categoria'), ancho: 2, obligatorio: true },
     { k: 'conocido', etiqueta: '¿Cómo ha conocido el centro?', tipo: 'botones', opciones: opciones('conocido'), ancho: 2, obligatorio: true },
+    { k: 'espacio', etiqueta: 'Espacio (puede ser más de uno)', tipo: 'casillas', opciones: opciones('espacio'), ancho: 4, inicial: 'MUS', obligatorio: true },
     { k: 'observaciones', etiqueta: 'Observaciones', lista: OBS, ancho: 4 },
   ].filter(Boolean);
 }
@@ -37,6 +39,21 @@ function formVisitante(valores, opciones) {
 }
 
 const limpiar = (v) => ({ ...v, procedencia: v.procedencia.toUpperCase() });
+
+const dato = (etiqueta, valor, detalle, clase = '') => h('div', { class: `dato ${clase}` }, h('span', { class: 'dato-etiqueta' }, etiqueta), h('span', { class: 'dato-valor' }, valor), detalle ? h('span', { class: 'dato-detalle' }, detalle) : null);
+
+// Visitantes del día por espacio. Quien va a varios cuenta en cada uno, así que la suma puede pasar del total.
+function desglose(delDia, total) {
+  const n = (codigo) => delDia.filter((r) => varios(r.espacio).includes(codigo)).reduce((s, r) => s + num(r.visitantes), 0);
+  const sinEspacio = delDia.filter((r) => !varios(r.espacio).length).reduce((s, r) => s + num(r.visitantes), 0);
+  const repartidos = delDia.some((r) => varios(r.espacio).length > 1);
+  return h('section', { class: 'desglose', 'aria-label': 'Visitantes del día por espacio' },
+    h('div', { class: 'datos espacios' },
+      dato('Total del día', fmt(total), `${fmt(delDia.length)} ${delDia.length === 1 ? 'registro' : 'registros'}`, 'total'),
+      CODIGOS.espacio.map(([codigo, nombre]) => { const v = n(codigo); return dato(nombre, fmt(v), total ? pct(v, total, 0) : null); }),
+      sinEspacio ? dato('Sin espacio', fmt(sinEspacio), 'registros antiguos o importados') : null),
+    repartidos ? h('p', { class: 'nota' }, 'Quien ha ido a varios espacios cuenta en cada uno, por eso la suma de los espacios puede pasar del total.') : null);
+}
 
 export function render(ctx) {
   const { almacen, estado } = ctx;
@@ -108,6 +125,7 @@ export function render(ctx) {
       { t: 'Procedencia', v: (r) => r.procedencia, clase: 'largo' },
       { t: 'Tipo', v: (r) => r.tipo },
       { t: 'Serv.', v: (r) => r.categoria },
+      { t: 'Espacio', v: (r) => varios(r.espacio).join(' · ') },
       { t: 'Conoc.', v: (r) => r.conocido },
       { t: 'Observaciones', v: (r) => r.observaciones, clase: 'largo' },
     ], delDia, { alPulsar: editar }) : vacio('Todavía no hay registros este día.'));
@@ -122,5 +140,6 @@ export function render(ctx) {
       h('button', { class: 'btn', type: 'button', onclick: () => { const p = partes(dia); estado.anio = p.y; estado.mes = p.m; ctx.ir('estadisticas'); } }, 'Estadísticas del mes'),
       h('button', { class: 'btn primario', type: 'button', onclick: nueva }, '+ Nueva entrada')),
     h('p', { class: 'subtitulo' }, fechaLarga(dia)),
+    desglose(delDia, total),
     lista);
 }

@@ -5,7 +5,8 @@ export const COLECCIONES = {
   visitantes: {
     hoja: 'Visitantes',
     // origen: id del inscrito de un taller cuando el registro lo crea «pasar lista» (vacío en los demás)
-    campos: ['id', 'fecha', 'turno', 'hora', 'contacto', 'visitantes', 'edad', 'procedencia', 'tipo', 'categoria', 'conocido', 'observaciones', 'origen'],
+    // espacio: a qué espacios ha ido (uno o varios códigos de CODIGOS.espacio, separados por comas)
+    campos: ['id', 'fecha', 'turno', 'hora', 'contacto', 'visitantes', 'edad', 'procedencia', 'tipo', 'categoria', 'conocido', 'observaciones', 'origen', 'espacio'],
     numericos: ['visitantes'],
   },
   reservas: {
@@ -45,7 +46,12 @@ export const CODIGOS = {
   tipo: [['R', 'Residentes'], ['2ªR', '2ª Residencia'], ['V', 'Visitantes'], ['T', 'Turistas']],
   categoria: [['VG', 'Visita guiada'], ['L', 'Visita libre'], ['I', 'Información']],
   conocido: [['P', 'Publicidad'], ['A', 'Amigos'], ['W', 'Web'], ['OT', 'Oficina de Turismo'], ['Y', 'Ya lo conocía'], ['O', 'Otros']],
+  // No está en la hoja de Datos Estadísticos: una misma visita puede ir a varios espacios.
+  espacio: [['MUS', 'Museo'], ['EXP', 'Exposición temporal'], ['MET', 'Meteorito'], ['AUD', 'Auditorio'], ['TAL', 'Taller']],
 };
+
+// Lista de códigos de un campo de varios valores («MUS, EXP» → ['MUS', 'EXP']).
+export const varios = (v) => String(v ?? '').toUpperCase().split(/[\s,|]+/).filter(Boolean);
 
 export const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 export const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];

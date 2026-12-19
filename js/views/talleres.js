@@ -84,12 +84,14 @@ async function sincronizarYa(almacen, tallerId, { forzar = [] } = {}) {
       fecha: t.fecha, hora, turno: hora ? turnoDeHora(hora) : 'M', visitantes: personas(i),
       contacto: t.visContacto || 'P', edad: t.visEdad || (t.acompanados === 'si' ? 'F' : 'G'), procedencia,
       tipo: tipoSugerido(procedencia) || 'R', categoria: t.visCategoria || 'VG', conocido: t.visConocido || 'Y',
-      observaciones: `TALLER: ${t.actividad || 'sin nombre'}`, origen: i.id,
+      observaciones: `TALLER: ${t.actividad || 'sin nombre'}`, origen: i.id, espacio: 'TAL',
     };
     if (!previo) { crear.push(reg); continue; }
     // El tipo solo sigue a la procedencia si esta ha cambiado.
     const campos = siempre.filter((k) => k !== 'tipo' || String(previo.procedencia) !== procedencia || forzar.includes('tipo'));
     const cambios = Object.fromEntries(campos.filter((k) => String(previo[k]) !== String(reg[k])).map((k) => [k, reg[k]]));
+    // Los registros de antes de que existiera el campo «espacio» se completan con «Taller».
+    if (!previo.espacio) cambios.espacio = reg.espacio;
     if (Object.keys(cambios).length) actualizar.push({ id: previo.id, cambios });
   }
   if (borrar.length) await almacen.borrarVarios('visitantes', borrar);

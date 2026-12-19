@@ -72,10 +72,11 @@ function marco() {
   indicador = h('div', { class: 'indicador' });
   aviso = h('div', {});
   raiz.replaceChildren(
-    h('aside', { class: 'lateral' },
-      h('a', { class: 'marca', href: '#inicio' }, cfg.nombre, h('small', {}, 'Gestión del museo')),
-      h('nav', { class: 'nav', 'aria-label': 'Secciones' }, VISTAS.map(([k, t]) => h('a', { href: `#${k}` }, t))),
-      indicador),
+    h('header', { class: 'superior' },
+      h('div', { class: 'superior-dentro' },
+        h('a', { class: 'marca', href: '#inicio' }, cfg.nombre, h('small', {}, 'Gestión del museo')),
+        h('nav', { class: 'nav', 'aria-label': 'Secciones' }, VISTAS.map(([k, t]) => h('a', { href: `#${k}` }, t))),
+        indicador)),
     h('div', { class: 'contenido' }, aviso, principal));
   pintarIndicador();
   redibujar();

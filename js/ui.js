@@ -8,6 +8,8 @@ export function h(tag, attrs, ...hijos) {
     if (v == null || v === false) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'class') el.className = v;
+    // Por CSSOM y no como atributo: la política de seguridad (CSP) de index.html no admite estilos en línea.
+    else if (k === 'style') el.style.cssText = v;
     else if (k === 'value') el.value = v;
     else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
     else el.setAttribute(k, v === true ? '' : v);

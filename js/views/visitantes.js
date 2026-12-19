@@ -8,11 +8,12 @@ const ahora = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d
 // En los botones se ve el código que ya usáis (P, TLF…) y, al lado, lo que significa.
 const opciones = (campo) => CODIGOS[campo].map(([c, t]) => [c, c === t ? c : `${c} · ${t}`, t]);
 
-function campos(v = {}) {
+// En una entrada nueva no se piden hora ni turno: se ponen solos al guardar (solo se ven al editar).
+function campos(v = {}, { nuevo } = {}) {
   return [
-    { k: 'visitantes', etiqueta: 'Nº visitantes', tipo: 'number', min: 1, paso: 1, ancho: 1, inicial: 1, obligatorio: true },
-    { k: 'hora', etiqueta: 'Hora', tipo: 'time', ancho: 1, inicial: ahora(), obligatorio: true },
-    { k: 'turno', etiqueta: 'Turno', tipo: 'botones', opciones: [['M', 'Mañana'], ['T', 'Tarde']], ancho: 2, inicial: turnoDeHora(v.hora || ahora()) },
+    { k: 'visitantes', etiqueta: 'Nº visitantes', tipo: 'number', min: 1, paso: 1, ancho: nuevo ? 2 : 1, inicial: 1, obligatorio: true },
+    nuevo ? null : { k: 'hora', etiqueta: 'Hora', tipo: 'time', ancho: 1, inicial: ahora(), obligatorio: true },
+    nuevo ? null : { k: 'turno', etiqueta: 'Turno', tipo: 'botones', opciones: [['M', 'Mañana'], ['T', 'Tarde']], ancho: 2, inicial: turnoDeHora(v.hora || ahora()) },
     { k: 'contacto', etiqueta: 'Vía de contacto', tipo: 'botones', opciones: opciones('contacto'), ancho: 4, inicial: 'P', obligatorio: true },
     { k: 'edad', etiqueta: 'Edad', tipo: 'botones', opciones: opciones('edad'), ancho: 4, obligatorio: true },
     { k: 'procedencia', etiqueta: 'Procedencia', lista: SUGERENCIAS, ancho: 2, inicial: 'MOLINA', obligatorio: true },
@@ -20,13 +21,13 @@ function campos(v = {}) {
     { k: 'categoria', etiqueta: 'Servicio', tipo: 'botones', opciones: opciones('categoria'), ancho: 4, obligatorio: true },
     { k: 'conocido', etiqueta: '¿Cómo ha conocido el centro?', tipo: 'botones', opciones: opciones('conocido'), ancho: 4, obligatorio: true },
     { k: 'observaciones', etiqueta: 'Observaciones', lista: OBS, ancho: 4 },
-  ];
+  ].filter(Boolean);
 }
 
 // Formulario con sus automatismos: el turno sigue a la hora y el tipo de visitante a la procedencia.
-function formVisitante(valores) {
-  const f = formulario(campos(valores), valores);
-  f.control('hora').addEventListener('change', () => { const v = f.control('hora').value; if (v) f.poner('turno', turnoDeHora(v)); });
+function formVisitante(valores, opciones) {
+  const f = formulario(campos(valores, opciones), valores);
+  f.control('hora')?.addEventListener('change', () => { const v = f.control('hora').value; if (v) f.poner('turno', turnoDeHora(v)); });
   const proc = f.control('procedencia');
   proc.addEventListener('change', () => { proc.value = proc.value.toUpperCase(); const t = tipoSugerido(proc.value); if (t) f.poner('tipo', t); });
   proc.addEventListener('focus', () => proc.select());
@@ -42,19 +43,32 @@ export function render(ctx) {
   const total = delDia.reduce((s, r) => s + num(r.visitantes), 0);
   const irA = (f) => { if (!f) return; estado.dia = f; const p = partes(f); estado.anio = p.y; estado.mes = p.m; ctx.redibujar(); };
 
-  // --- alta rápida ---
-  const f = formVisitante({});
-  const error = h('p', { class: 'error', role: 'alert' });
-  const guardar = async (e) => {
-    e.preventDefault();
-    const v = limpiar(f.leer());
-    error.textContent = f.validar() || (v.visitantes < 1 ? 'El nº de visitantes debe ser 1 o más' : '');
-    if (error.textContent) return;
-    await intentar(() => almacen.crear('visitantes', { ...v, fecha: dia }), `Registrado: ${v.visitantes} ${v.visitantes === 1 ? 'visitante' : 'visitantes'}`);
+  // --- nueva entrada: la hora y el turno son los del momento de guardar ---
+  const nueva = () => {
+    const f = formVisitante({}, { nuevo: true });
+    const error = h('p', { class: 'error', role: 'alert' });
+    const momento = h('p', { class: 'nota' });
+    const pintarMomento = () => { const t = ahora(); momento.textContent = `Hora ${t} · turno de ${turnoDeHora(t) === 'M' ? 'mañana' : 'tarde'} (se ponen solos al registrar)`; };
+    pintarMomento();
+    const reloj = setInterval(pintarMomento, 15000);
+    const guardar = () => {
+      const v = limpiar(f.leer());
+      error.textContent = f.validar() || (v.visitantes < 1 ? 'El nº de visitantes debe ser 1 o más' : '');
+      if (error.textContent) return;
+      const hora = ahora();
+      m.cerrar();
+      intentar(() => almacen.crear('visitantes', { ...v, hora, turno: turnoDeHora(hora), fecha: dia }), `Registrado: ${v.visitantes} ${v.visitantes === 1 ? 'visitante' : 'visitantes'} a las ${hora}`);
+    };
+    const m = modal({
+      titulo: `Nueva entrada · ${fechaLarga(dia)}`, ancho: 760,
+      contenido: [momento, f.el, error],
+      acciones: [
+        h('button', { class: 'btn', type: 'button', onclick: () => m.cerrar() }, 'Cancelar'),
+        h('button', { class: 'btn primario', type: 'button', onclick: guardar }, 'Registrar'),
+      ],
+    });
+    m.el.addEventListener('close', () => clearInterval(reloj));
   };
-  const alta = h('form', { class: 'tarjeta', onsubmit: guardar },
-    h('h2', {}, 'Nuevo registro'), f.el, error,
-    h('div', { class: 'acciones' }, h('button', { class: 'btn primario', type: 'submit' }, 'Registrar')));
 
   // --- lista del día ---
   const editar = (r) => {
@@ -97,7 +111,8 @@ export function render(ctx) {
         h('input', { type: 'date', value: dia, 'aria-label': 'Día', onchange: (e) => irA(e.target.value) }),
         h('button', { class: 'icono', type: 'button', 'aria-label': 'Día siguiente', onclick: () => irA(sumarDias(dia, 1)) }, '›')),
       dia !== hoyISO() ? h('button', { class: 'btn', type: 'button', onclick: () => irA(hoyISO()) }, 'Hoy') : null,
-      h('button', { class: 'btn primario', type: 'button', onclick: () => { const p = partes(dia); estado.anio = p.y; estado.mes = p.m; ctx.ir('estadisticas'); } }, 'Estadísticas del mes')),
+      h('button', { class: 'btn', type: 'button', onclick: () => { const p = partes(dia); estado.anio = p.y; estado.mes = p.m; ctx.ir('estadisticas'); } }, 'Estadísticas del mes'),
+      h('button', { class: 'btn primario', type: 'button', onclick: nueva }, '+ Nueva entrada')),
     h('p', { class: 'subtitulo' }, fechaLarga(dia)),
-    h('div', { class: 'dos-columnas' }, alta, lista));
+    lista);
 }

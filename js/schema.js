@@ -63,6 +63,13 @@ export const claveMes = (f) => String(f).slice(0, 7);
 export const sumarDias = (f, n) => { const { y, m, d } = partes(f); const x = new Date(y, m - 1, d + n); return iso(x.getFullYear(), x.getMonth() + 1, x.getDate()); };
 export const fechaLarga = (f) => { const { y, m, d } = partes(f); return `${DIAS[diaSemana(f)]} ${d} de ${MESES[m - 1].toLowerCase()} de ${y}`; };
 export const fechaCorta = (f) => { const { y, m, d } = partes(f); return `${pad(d)}/${pad(m)}/${y}`; };
+// true si es una fecha 'AAAA-MM-DD' que existe (el 31 de abril o el 29 de febrero de 2026, no).
+export const fechaValida = (f) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(f ?? ''));
+  if (!m) return false;
+  const [y, mes, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return y >= 1900 && y <= 2200 && mes >= 1 && mes <= 12 && d >= 1 && d <= diasDelMes(y, mes);
+};
 export const turnoDeHora = (hora) => (parseInt(String(hora).slice(0, 2), 10) < 15 ? 'M' : 'T');
 
 export const num = (v) => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };

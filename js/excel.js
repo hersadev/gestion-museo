@@ -1,7 +1,7 @@
 // Lectura de las plantillas Excel que se usaban hasta ahora (Datos Estadísticos, Reservas, Auditorio, Planning)
 // y exportación de la hoja mensual de datos estadísticos con el formato de siempre.
 // Recibe la librería SheetJS como parámetro para poder usarse igual en el navegador y en las pruebas.
-import { CODIGOS, MESES, DIAS, iso, pad, partes, diaSemana, nuevoId, num, turnoDeHora, claveMes } from './schema.js';
+import { CODIGOS, MESES, DIAS, iso, pad, partes, diaSemana, nuevoId, num, turnoDeHora, claveMes, fechaValida } from './schema.js';
 import { normaliza } from './geo.js';
 
 const txt = (c) => (c && c.v != null ? String(c.v).trim() : '');
@@ -30,7 +30,8 @@ function leerFecha(L, c, anioDef) {
   if (n.length < 2) return '';
   let [d, m, y] = n;
   y = y == null ? anioDef : y < 100 ? 2000 + y : y;
-  return d >= 1 && d <= 31 && m >= 1 && m <= 12 ? iso(y, m, d) : '';
+  const f = m >= 1 && m <= 12 && d >= 1 ? iso(y, m, d) : '';
+  return fechaValida(f) ? f : '';
 }
 
 // Hora como fracción de día o como texto («17.43», «18:4»). Devuelve 'HH:MM' o ''.
@@ -237,7 +238,20 @@ export function detectar(XLSX, wb) {
   return null;
 }
 
-export const IMPORTADORES = { visitantes: importarEstadisticos, reservas: importarReservas, auditorio: importarAuditorio, planning: importarPlanning };
+// Ningún importador deja pasar una fecha que no existe (un «31» en la hoja de abril, un 29/02 de un año no bisiesto…):
+// el registro se omite y sale en los avisos para revisarlo en el Excel.
+const sinFechasImposibles = (importar) => (...args) => {
+  const r = importar(...args);
+  const malas = r.registros.filter((x) => !fechaValida(x.fecha));
+  if (malas.length) {
+    r.avisos.push(...malas.map((x) => { const [y, m, d] = String(x.fecha).split('-'); return `la fecha ${d}/${m}/${y} no existe: registro omitido${x.actividad ? ` (${x.actividad})` : x.persona ? ` (${x.persona})` : ''}`; }));
+    r.registros = r.registros.filter((x) => fechaValida(x.fecha));
+  }
+  return r;
+};
+
+export const IMPORTADORES = Object.fromEntries(Object.entries({ visitantes: importarEstadisticos, reservas: importarReservas, auditorio: importarAuditorio, planning: importarPlanning })
+  .map(([k, f]) => [k, sinFechasImposibles(f)]));
 
 // ---------- Exportación: hoja mensual de Datos Estadísticos ----------
 export function exportarEstadisticos(XLSX, visitantes, anio, mes) {

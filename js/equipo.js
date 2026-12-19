@@ -5,24 +5,33 @@ import { h } from './ui.js';
 // Paleta categórica por defecto: ocho tonos que se distinguen bien entre sí (también con daltonismo), en orden fijo.
 export const PALETA = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
 
-export const normNombre = (s) => String(s || '').trim().toUpperCase();
+export const normNombre = (s) => String(s || '').trim().replace(/\s+/g, ' ').toUpperCase();
+// Para comparar: sin tildes (MARIA y MARÍA son la misma persona).
+export const claveNombre = (s) => normNombre(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Solo se aceptan colores #rrggbb: lo que venga de la hoja no puede colar otra cosa en el estilo.
+export const colorValido = (c) => /^#[0-9a-f]{6}$/i.test(String(c || ''));
 
 export function equipo(ctx) {
   const guardado = ctx.almacen.lista('equipo');
-  if (guardado.length) return guardado;
+  if (guardado.length) return guardado.map((p) => ({ ...p, nombre: normNombre(p.nombre), color: colorValido(p.color) ? p.color : '' }));
   return ctx.cfg.equipo.map((nombre, i) => ({ id: '', nombre: normNombre(nombre), color: PALETA[i % PALETA.length] }));
 }
 
 export const nombresEquipo = (ctx) => equipo(ctx).map((p) => p.nombre);
 
-export function colorDe(ctx, nombre) {
-  const n = normNombre(nombre);
-  return equipo(ctx).find((p) => p.nombre === n)?.color || '';
-}
+export const buscarPersona = (ctx, nombre) => { const k = claveNombre(nombre); return equipo(ctx).find((p) => claveNombre(p.nombre) === k); };
+
+// Nombre tal como está en el equipo (con sus tildes); si no está, el escrito en mayúsculas.
+export const nombreCanonico = (ctx, nombre) => buscarPersona(ctx, nombre)?.nombre || normNombre(nombre);
+
+export const colorDe = (ctx, nombre) => buscarPersona(ctx, nombre)?.color || '';
+
+/** Pone el color en la variable --c del elemento (sin pasar por el texto del atributo style). */
+export function conColor(el, c) { if (colorValido(c)) el.style.setProperty('--c', c); return el; }
 
 // Primer color de la paleta que nadie usa todavía (si están todos, el primero: se puede cambiar en Ajustes).
 export function siguienteColor(ctx) {
-  const usados = new Set(equipo(ctx).map((p) => p.color.toLowerCase()));
+  const usados = new Set(equipo(ctx).map((p) => String(p.color).toLowerCase()));
   return PALETA.find((c) => !usados.has(c)) || PALETA[0];
 }
 
@@ -36,5 +45,5 @@ export async function asegurarEquipo(ctx) {
 /** Nombre de una persona con su color (una barra a la izquierda y un fondo suave; el texto sigue en el color normal). */
 export const persona = (ctx, nombre, ...extra) => {
   const c = colorDe(ctx, nombre);
-  return h('span', { class: `persona${c ? '' : ' sin-color'}`, style: c ? `--c:${c}` : null }, nombre, ...extra);
+  return conColor(h('span', { class: `persona${c ? '' : ' sin-color'}` }, nombre, ...extra), c);
 };

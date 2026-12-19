@@ -1,12 +1,37 @@
 // Ajustes: conexión con Google Drive, importación de las plantillas Excel y copias de seguridad.
-import { COLECCIONES, MESES, claveMes, hoyISO, partes } from '../schema.js';
+import { COLECCIONES, MESES, claveMes, hoyISO, partes, num } from '../schema.js';
 import { leerConfig, guardarConfig } from '../config.js';
 import { detectar, IMPORTADORES } from '../excel.js';
 import { h, cabecera, formulario, modal, toast, intentar, cargarXLSX, descargar, confirmar, fmt } from '../ui.js';
-import { equipo, asegurarEquipo, siguienteColor, normNombre, PALETA } from '../equipo.js';
+import { equipo, asegurarEquipo, siguienteColor, normNombre, claveNombre, colorValido, conColor, PALETA } from '../equipo.js';
 
 const NOMBRES = { visitantes: 'Datos estadísticos (visitantes)', reservas: 'Reservas', auditorio: 'Auditorio', planning: 'Planning' };
 const mesTexto = (clave) => `${MESES[Number(clave.slice(5)) - 1].toLowerCase()} ${clave.slice(0, 4)}`;
+
+// Al importar un mes se sustituye lo que hubiera de ese mes, salvo lo que solo existe en la app:
+// los talleres y reservas con lista de inscritos, y los visitantes que apuntó un taller al pasar lista.
+function seConserva(ctx, tipo) {
+  if (tipo === 'reservas') {
+    const conLista = new Set(ctx.almacen.lista('inscritos').map((i) => i.reservaId));
+    return (r) => num(r.plazas) > 0 || conLista.has(r.id);
+  }
+  if (tipo === 'visitantes') return (v) => !!v.origen;
+  return () => false;
+}
+// Para no meter dos veces lo mismo: si el Excel trae un registro igual a uno que se conserva, se descarta el del Excel.
+const CLAVE_DUP = {
+  reservas: (r) => [r.fecha, String(r.actividad).trim().toUpperCase()].join('|'),
+  visitantes: (v) => [v.fecha, v.hora, num(v.visitantes), String(v.procedencia).trim().toUpperCase(), String(v.observaciones).trim().toUpperCase()].join('|'),
+};
+function combinar(ctx, l) {
+  const conservar = seConserva(ctx, l.tipo);
+  const actuales = ctx.almacen.lista(l.tipo);
+  const resto = actuales.filter((x) => !l.meses.includes(claveMes(x.fecha)) || conservar(x));
+  const clave = CLAVE_DUP[l.tipo];
+  const ya = clave ? new Set(resto.filter((x) => l.meses.includes(claveMes(x.fecha))).map(clave)) : new Set();
+  const nuevos = clave ? l.registros.filter((x) => !ya.has(clave(x))) : l.registros;
+  return { lista: resto.concat(nuevos), conservados: resto.length - actuales.filter((x) => !l.meses.includes(claveMes(x.fecha))).length, repetidos: l.registros.length - nuevos.length };
+}
 
 async function importar(ctx, archivos) {
   let XLSX;
@@ -19,8 +44,9 @@ async function importar(ctx, archivos) {
       if (!tipo) { lotes.push({ archivo: archivo.name, error: 'No se reconoce como ninguna de las cuatro plantillas' }); continue; }
       const r = IMPORTADORES[tipo](XLSX, wb, partes(hoyISO()).y);
       const meses = [...new Set(r.registros.map((x) => claveMes(x.fecha)))].sort();
-      const existentes = ctx.almacen.lista(tipo).filter((x) => meses.includes(claveMes(x.fecha))).length;
-      lotes.push({ archivo: archivo.name, tipo, meses, existentes, ...r });
+      const conservar = seConserva(ctx, tipo);
+      const delMes = ctx.almacen.lista(tipo).filter((x) => meses.includes(claveMes(x.fecha)));
+      lotes.push({ archivo: archivo.name, tipo, meses, existentes: delMes.filter((x) => !conservar(x)).length, conservados: delMes.filter(conservar).length, ...r });
     } catch (e) { lotes.push({ archivo: archivo.name, error: `No se pudo leer: ${e.message}` }); }
   }
   const validos = lotes.filter((l) => !l.error && l.registros.length);
@@ -31,6 +57,7 @@ async function importar(ctx, archivos) {
       l.error ? h('p', { class: 'error' }, l.error) : [
         h('p', {}, h('strong', {}, NOMBRES[l.tipo]), `: ${fmt(l.registros.length)} registros de ${l.meses.length} meses (${l.meses.length ? `${mesTexto(l.meses[0])} a ${mesTexto(l.meses.at(-1))}` : '—'}).`),
         l.existentes ? h('p', { class: 'aviso' }, `Ya hay ${fmt(l.existentes)} registros de esos meses en la aplicación: se sustituirán por los del Excel.`) : null,
+        l.conservados ? h('p', { class: 'nota' }, `Se conservan ${fmt(l.conservados)} ${l.tipo === 'visitantes' ? 'registros apuntados por los talleres' : 'talleres y reservas con lista de inscritos'} de esos meses (si el Excel trae alguno igual, no se duplica).`) : null,
         (l.totales || []).some((t) => t.enExcel != null && t.enExcel !== t.importado) ? h('details', {}, h('summary', {}, 'Meses cuyo total no coincide con el del Excel'),
           h('ul', {}, l.totales.filter((t) => t.enExcel != null && t.enExcel !== t.importado).map((t) => h('li', {}, `${t.hoja}: las filas suman ${fmt(t.importado)} y la celda de total del Excel dice ${fmt(t.enExcel)} (algún subtotal de la hoja no abarca todas sus filas).`)))) : null,
         l.avisos.length ? h('details', {}, h('summary', {}, `${l.avisos.length} avisos al leer el archivo`), h('ul', {}, l.avisos.map((a) => h('li', {}, a)))) : null,
@@ -40,12 +67,15 @@ async function importar(ctx, archivos) {
       h('button', { class: 'btn', type: 'button', onclick: () => m.cerrar() }, 'Cancelar'),
       validos.length ? h('button', { class: 'btn primario', type: 'button', onclick: async () => {
         m.cerrar();
-        const ok = await intentar(async () => {
+        let repetidos = 0;
+        const ok = await intentar(() => ctx.almacen.lote(async () => {
           for (const l of validos) {
-            const resto = ctx.almacen.lista(l.tipo).filter((x) => !l.meses.includes(claveMes(x.fecha)));
-            await ctx.almacen.reemplazar(l.tipo, resto.concat(l.registros));
+            const c = combinar(ctx, l);
+            repetidos += c.repetidos;
+            await ctx.almacen.reemplazar(l.tipo, c.lista);
           }
-        }, 'Importación terminada');
+        }), 'Importación terminada');
+        if (ok && repetidos) toast(`${fmt(repetidos)} registros del Excel ya estaban en la app y no se han duplicado`);
         if (ok) ctx.redibujar();
       } }, 'Importar') : null,
     ],
@@ -58,12 +88,13 @@ function tarjetaEquipo(ctx) {
   const caja = h('section', { class: 'tarjeta' });
   const pintar = () => {
     const lista = equipo(ctx);
-    const cambiarColor = (p, color) => intentar(async () => {
+    const cambiarColor = (p, color) => !colorValido(color) ? toast('Ese color no es válido', 'error') : intentar(async () => {
       await asegurarEquipo(ctx);
       const reg = almacen.lista('equipo').find((x) => x.nombre === p.nombre);
       if (reg) await almacen.actualizar('equipo', reg.id, { color });
     }, `Color de ${p.nombre} guardado`).then(pintar);
     const quitar = async (p) => {
+      if (lista.length <= 1) return toast('Tiene que quedar al menos una persona en el equipo', 'error');
       if (!await confirmar(`¿Quitar a ${p.nombre} del equipo? Sus turnos ya puestos en el planning se conservan, pero sin color.`, 'Quitar')) return;
       await intentar(async () => {
         await asegurarEquipo(ctx);
@@ -76,17 +107,23 @@ function tarjetaEquipo(ctx) {
       const selector = h('input', { type: 'color', value: p.color || PALETA[0], 'aria-label': `Color de ${p.nombre}`, onchange: (e) => cambiarColor(p, e.target.value) });
       return h('li', { class: 'equipo-fila' },
         h('label', { class: 'equipo-color', title: 'Cambiar el color' }, selector),
-        h('span', { class: 'persona', style: `--c:${p.color}` }, p.nombre),
-        h('span', { class: 'equipo-muestras' }, PALETA.map((c) => h('button', { type: 'button', class: `muestra${c.toLowerCase() === String(p.color).toLowerCase() ? ' elegida' : ''}`, style: `--c:${c}`, 'aria-label': `Poner el color ${c} a ${p.nombre}`, onclick: () => cambiarColor(p, c) }))),
-        h('button', { class: 'btn pequeno peligro', type: 'button', onclick: () => quitar(p) }, 'Quitar'));
+        conColor(h('span', { class: `persona${p.color ? '' : ' sin-color'}` }, p.nombre), p.color),
+        h('span', { class: 'equipo-muestras' }, PALETA.map((c) => conColor(h('button', { type: 'button', class: `muestra${c.toLowerCase() === String(p.color).toLowerCase() ? ' elegida' : ''}`, 'aria-label': `Poner el color ${c} a ${p.nombre}`, onclick: () => cambiarColor(p, c) }), c))),
+        h('button', { class: 'btn pequeno peligro', type: 'button', disabled: lista.length <= 1, title: lista.length <= 1 ? 'Tiene que quedar al menos una persona' : null, onclick: () => quitar(p) }, 'Quitar'));
     });
     const nombre = h('input', { type: 'text', placeholder: 'Nombre', 'aria-label': 'Nombre de la persona', autocomplete: 'off' });
+    let anadiendo = false; // Intro + clic, o dos Intros seguidos, no deben dar de alta dos veces
     const anadir = async () => {
+      if (anadiendo) return;
       const n = normNombre(nombre.value);
       if (!n) return nombre.focus();
-      if (equipo(ctx).some((p) => p.nombre === n)) return toast(`${n} ya está en el equipo`, 'error');
+      const igual = equipo(ctx).find((p) => claveNombre(p.nombre) === claveNombre(n));
+      if (igual) return toast(`${igual.nombre} ya está en el equipo`, 'error');
       const color = siguienteColor(ctx);
-      if (await intentar(async () => { await asegurarEquipo(ctx); await almacen.crear('equipo', { nombre: n, color }); }, `${n} añadido al equipo`)) { pintar(); caja.querySelector('.equipo-alta input')?.focus(); }
+      anadiendo = true;
+      try {
+        if (await intentar(async () => { await asegurarEquipo(ctx); await almacen.crear('equipo', { nombre: n, color }); }, `${n} añadido al equipo`)) { pintar(); caja.querySelector('.equipo-alta input')?.focus(); }
+      } finally { anadiendo = false; }
     };
     nombre.addEventListener('keydown', (e) => { if (e.key === 'Enter') anadir(); });
     caja.replaceChildren(

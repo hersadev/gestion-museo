@@ -1,15 +1,24 @@
 // Planning mensual del equipo: quién trabaja cada mañana y cada tarde, y cuántas horas.
 import { DIAS, claveMes, iso, diaSemana, diasDelMes, sumarDias, hoyISO, num, fechaLarga, partes } from '../schema.js';
 import { h, tabla, cabecera, modal, intentar, selectorMes, fmt, toast } from '../ui.js';
-import { nombresEquipo, colorDe, persona } from '../equipo.js';
+import { nombresEquipo, colorDe, persona, nombreCanonico, claveNombre } from '../equipo.js';
 
 const unicos = (l) => [...new Set(l.filter(Boolean))];
-const personasDe = (ctx) => unicos([...nombresEquipo(ctx), ...ctx.almacen.lista('planning').map((p) => p.persona)]).filter((p) => p !== 'CERRADO');
+// Sugerencias: el equipo y quien ya salga en el planning (sin repetir a alguien escrito con o sin tilde).
+const personasDe = (ctx) => {
+  const eq = nombresEquipo(ctx), claves = new Set(eq.map(claveNombre));
+  return unicos([...eq, ...ctx.almacen.lista('planning').map((p) => p.persona).filter((p) => !claves.has(claveNombre(p)))]).filter((p) => p !== 'CERRADO');
+};
 
 // Sustituye todos los turnos de un día por los indicados.
+// Primero se escriben los turnos nuevos y luego se quitan los viejos, cada cosa en un solo envío:
+// si algo falla a mitad, el día nunca se queda vacío.
 async function guardarDia(almacen, fecha, turnos) {
-  for (const p of almacen.lista('planning').filter((x) => x.fecha === fecha)) await almacen.borrar('planning', p.id);
-  if (turnos.length) await almacen.crearVarios('planning', turnos.map((t) => ({ ...t, fecha })));
+  const viejos = almacen.lista('planning').filter((x) => x.fecha === fecha).map((p) => p.id);
+  await almacen.lote(async () => {
+    if (turnos.length) await almacen.crearVarios('planning', turnos.map((t) => ({ ...t, fecha })));
+    if (viejos.length) await almacen.borrarVarios('planning', viejos);
+  });
 }
 
 function editarDia(ctx, fecha) {
@@ -48,7 +57,7 @@ function editarDia(ctx, fecha) {
         const turnos = cerrado.checked ? [{ turno: 'M', persona: 'CERRADO', horas: '', nota: '' }] : [];
         if (!cerrado.checked) for (const [turno, caja] of Object.entries(bloques)) for (const f of caja.children) {
           const [persona, horas, nota] = [...f.querySelectorAll('input')].map((i) => i.value.trim());
-          if (persona) turnos.push({ turno, persona: persona.toUpperCase(), horas: horas === '' ? '' : Number(horas), nota });
+          if (persona) turnos.push({ turno, persona: nombreCanonico(ctx, persona), horas: horas === '' ? '' : Number(horas), nota });
         }
         m.cerrar();
         intentar(() => guardarDia(ctx.almacen, fecha, turnos), 'Planning guardado');

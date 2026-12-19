@@ -13,11 +13,12 @@ export const CONFIG = {
 
 const CLAVE = 'mudem.config';
 
-// Lo guardado desde la pantalla de Ajustes tiene prioridad sobre este archivo.
+// Lo guardado desde la pantalla de Ajustes tiene prioridad sobre este archivo, también si se dejó vacío a propósito
+// (así «Usar solo en este navegador» funciona aunque config.js tenga los ID puestos).
 export function leerConfig() {
   let local = {};
   try { local = JSON.parse(localStorage.getItem(CLAVE) || '{}'); } catch { /* sin almacenamiento */ }
-  return { ...CONFIG, ...Object.fromEntries(Object.entries(local).filter(([, v]) => v !== '' && v != null)) };
+  return { ...CONFIG, ...Object.fromEntries(Object.entries(local).filter(([k, v]) => k in CONFIG && v != null)) };
 }
 
 export function guardarConfig(cambios) {

@@ -1,0 +1,98 @@
+# Gestión del museo (MUDEM)
+
+Aplicación web para llevar desde un mismo sitio lo que hasta ahora estaba en cuatro Excel:
+
+| Sección | Sustituye a | Qué hace |
+|---|---|---|
+| **Visitantes** | `Datos Estadísticos` | Registro diario de visitantes con los mismos códigos (P/TLF/E, edades, R/V/T, VG/L/I…). |
+| **Estadísticas** | las sumas a mano de cada mes | Todas las cifras del apartado 4 del informe mensual, el texto listo para pegar y la hoja del mes en Excel. |
+| **Reservas** | `Reservas` | Visitas guiadas, talleres y actividades, con lista de inscritos y asistencia. |
+| **Auditorio** | `AUDITORIO` | Actos del auditorio y nº de asistentes. |
+| **Planning** | `PLANNING MUDEM` | Turnos de mañana y tarde, y horas por persona. |
+
+Es una web estática (HTML + JavaScript, sin servidor ni compilación), pensada para alojarse en GitHub Pages.
+Los datos **no** están en la web: se guardan en una hoja de cálculo de Google Drive a la que solo accede quien
+tenga permiso sobre ella.
+
+## Probarla en este ordenador
+
+```sh
+python3 -m http.server 8000
+```
+
+y abrir <http://localhost:8000>. Mientras no se configure Google funciona en **modo local**: los datos se guardan
+solo en ese navegador. Sirve para probar; para trabajar en equipo hay que conectarla con Drive.
+
+En **Ajustes → Importar las plantillas Excel** se cargan los cuatro Excel de siempre (se pueden elegir a la vez).
+Antes de guardar nada se muestra un resumen con los avisos de lo que no se ha podido leer bien.
+
+## Cómo se guardan los datos en Drive
+
+Una sola hoja de cálculo con una pestaña por sección (`Visitantes`, `Reservas`, `Inscritos`, `Auditorio`, `Planning`).
+Cada fila es un registro y la primera fila son los nombres de las columnas. Se puede abrir y consultar en Drive
+con normalidad, y añadir columnas propias a la derecha (la app no las toca). No hay que cambiar el nombre de las
+pestañas ni el de las columnas, ni borrar la columna `id`.
+
+No se usan directamente las plantillas antiguas porque su formato (celdas combinadas, un bloque por día con su
+subtotal, columnas que cambian de sitio de un mes a otro, listas sueltas debajo de las tablas) no permite leer y
+escribir con fiabilidad. Lo que contienen se trae con el importador.
+
+## Conectarla con Google Drive (una sola vez)
+
+1. Entrar en <https://console.cloud.google.com> con la cuenta de Google del museo y crear un proyecto.
+2. **APIs y servicios → Biblioteca**: buscar *Google Sheets API* y pulsar **Habilitar**.
+3. **APIs y servicios → Pantalla de consentimiento de OAuth**: tipo *Externo* (o *Interno* si la cuenta es de
+   Google Workspace). En *Usuarios de prueba* añadir el correo de cada persona del equipo.
+   Con el tipo *Externo* en modo de prueba, la primera vez Google avisa de que la app no está verificada:
+   se pulsa *Continuar*.
+4. **APIs y servicios → Credenciales → Crear credenciales → ID de cliente de OAuth**, tipo *Aplicación web*.
+   En **Orígenes de JavaScript autorizados** añadir la dirección de la web (por ejemplo
+   `https://USUARIO.github.io`) y `http://localhost:8000` para las pruebas.
+5. Copiar el **ID de cliente** en `js/config.js` (`clientId`).
+6. Abrir la app, ir a **Ajustes**, pulsar **Crear una hoja de cálculo nueva** e iniciar sesión.
+   La hoja aparece en Drive: compartirla como *Editor* con el resto del equipo.
+7. Copiar el ID que muestra la app en `js/config.js` (`spreadsheetId`) y volver a publicar.
+8. En **Ajustes → Importar las plantillas Excel**, cargar los Excel para traer los datos del año.
+
+El ID de cliente y el ID de la hoja no son secretos: sin permiso sobre la hoja en Drive no se puede leer nada.
+
+Limitación de Google para webs sin servidor: el permiso dura una hora. La app intenta renovarlo sola; si el
+navegador no lo permite aparece el aviso «La sesión de Google ha caducado» con un botón **Reconectar**.
+
+Si dos personas tienen la app abierta, cada una ve los cambios de la otra al pulsar **Actualizar** (o al volver
+a la pestaña pasados unos minutos).
+
+## Publicarla en GitHub Pages
+
+1. Crear un repositorio y subir esta carpeta.
+2. En el repositorio: **Settings → Pages → Deploy from a branch**, rama `main`, carpeta `/ (root)`.
+
+**Importante:** las carpetas `Pantillas/` y `Ejemplo Informes/` contienen nombres, teléfonos y correos de
+visitantes. Están en `.gitignore` para que no se suban; no hay que quitarlas de ahí.
+
+## Estructura
+
+```
+index.html          página única
+css/app.css         estilos (claro y oscuro)
+js/config.js        IDs de Google y nombres del equipo
+js/schema.js        colecciones, campos y códigos
+js/geo.js           clasificación de la procedencia (Molina / Región / provincia / país)
+js/stats.js         cálculo de las estadísticas y texto del informe
+js/excel.js         importación de las plantillas y exportación de la hoja mensual
+js/store.js         almacén en memoria y modo local
+js/sheets.js        inicio de sesión de Google y lectura/escritura en la hoja de Drive
+js/views/           una pantalla por archivo
+vendor/             SheetJS (lectura y escritura de Excel)
+tests/              comprobaciones
+```
+
+## Pruebas
+
+```sh
+node tests/verificar.mjs      # importa las plantillas reales y compara abril con el informe enviado
+node tests/sheets.mjs         # lectura/escritura en Sheets contra una imitación de la API
+```
+
+`verificar.mjs` necesita la carpeta `Pantillas/`. La conexión real con Google no se puede probar sin un ID de
+cliente: `sheets.mjs` comprueba la lógica, no el servicio de Google.

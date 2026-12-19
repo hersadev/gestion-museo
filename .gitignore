@@ -1,0 +1,7 @@
+# Datos personales de visitantes: no subir nunca
+Pantillas/
+Ejemplo Informes/
+*.xlsx
+
+.DS_Store
+node_modules/

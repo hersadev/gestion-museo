@@ -1,0 +1,106 @@
+// Planning mensual del equipo: quién trabaja cada mañana y cada tarde, y cuántas horas.
+import { DIAS, claveMes, iso, diaSemana, diasDelMes, sumarDias, hoyISO, num, fechaLarga, partes } from '../schema.js';
+import { h, tabla, cabecera, modal, intentar, selectorMes, fmt, toast } from '../ui.js';
+
+const unicos = (l) => [...new Set(l.filter(Boolean))];
+const personasDe = (ctx) => unicos([...ctx.cfg.equipo, ...ctx.almacen.lista('planning').map((p) => p.persona)]).filter((p) => p !== 'CERRADO');
+
+// Sustituye todos los turnos de un día por los indicados.
+async function guardarDia(almacen, fecha, turnos) {
+  for (const p of almacen.lista('planning').filter((x) => x.fecha === fecha)) await almacen.borrar('planning', p.id);
+  if (turnos.length) await almacen.crearVarios('planning', turnos.map((t) => ({ ...t, fecha })));
+}
+
+function editarDia(ctx, fecha) {
+  const actuales = ctx.almacen.lista('planning').filter((p) => p.fecha === fecha);
+  const personas = personasDe(ctx);
+  const cerrado = h('input', { type: 'checkbox', id: 'pl-cerrado', checked: actuales.some((p) => p.persona === 'CERRADO') });
+  const bloques = {};
+  const fila = (t = {}) => {
+    const el = h('div', { class: 'fila-turno' },
+      h('input', { 'aria-label': 'Persona', list: 'pl-personas', value: t.persona || '', placeholder: 'Persona' }),
+      h('input', { 'aria-label': 'Horas', type: 'number', min: 0, step: 0.5, value: t.horas ?? '', placeholder: 'Horas', class: 'mini' }),
+      h('input', { 'aria-label': 'Nota', value: t.nota || '', placeholder: 'Nota (taller, permiso…)' }),
+      h('button', { class: 'icono', type: 'button', 'aria-label': 'Quitar', onclick: () => el.remove() }, '✕'));
+    return el;
+  };
+  const finde = [0, 6].includes(diaSemana(fecha));
+  const bloque = (turno, titulo) => {
+    const caja = h('div', { class: 'filas-turno' }, actuales.filter((p) => p.turno === turno && p.persona !== 'CERRADO').map(fila));
+    bloques[turno] = caja;
+    return h('section', {}, h('h3', {}, titulo), caja,
+      h('button', { class: 'btn', type: 'button', onclick: () => { const f = fila({ horas: turno === 'M' && !finde ? 4 : 2.5 }); caja.append(f); f.querySelector('input').focus(); } }, 'Añadir persona'));
+  };
+  const cuerpo = h('div', { class: 'planning-dia' },
+    h('datalist', { id: 'pl-personas' }, personas.map((p) => h('option', { value: p }))),
+    h('label', { class: 'casilla' }, cerrado, ' Museo cerrado este día'),
+    bloque('M', 'Mañana'), bloque('T', 'Tarde'));
+  const m = modal({
+    titulo: fechaLarga(fecha), ancho: 600, contenido: cuerpo,
+    acciones: [
+      h('button', { class: 'btn', type: 'button', onclick: () => m.cerrar() }, 'Cancelar'),
+      h('button', { class: 'btn primario', type: 'button', onclick: () => {
+        const turnos = cerrado.checked ? [{ turno: 'M', persona: 'CERRADO', horas: '', nota: '' }] : [];
+        if (!cerrado.checked) for (const [turno, caja] of Object.entries(bloques)) for (const f of caja.children) {
+          const [persona, horas, nota] = [...f.querySelectorAll('input')].map((i) => i.value.trim());
+          if (persona) turnos.push({ turno, persona: persona.toUpperCase(), horas: horas === '' ? '' : Number(horas), nota });
+        }
+        m.cerrar();
+        intentar(() => guardarDia(ctx.almacen, fecha, turnos), 'Planning guardado');
+      } }, 'Guardar'),
+    ],
+  });
+}
+
+export function render(ctx) {
+  const { almacen, estado } = ctx;
+  const { anio, mes } = estado, clave = iso(anio, mes, 1).slice(0, 7), hoy = hoyISO();
+  const delMes = almacen.lista('planning').filter((p) => claveMes(p.fecha) === clave);
+  const porDia = new Map();
+  for (const p of delMes) porDia.set(p.fecha, [...(porDia.get(p.fecha) || []), p]);
+
+  // Semanas de lunes a domingo
+  const semanas = [];
+  const primero = iso(anio, mes, 1);
+  let cursor = sumarDias(primero, -((diaSemana(primero) + 6) % 7));
+  while (cursor <= iso(anio, mes, diasDelMes(anio, mes))) { semanas.push(Array.from({ length: 7 }, (_, i) => sumarDias(cursor, i))); cursor = sumarDias(cursor, 7); }
+
+  const copiarSemana = async (semana) => {
+    const todos = almacen.lista('planning');
+    const nuevos = [];
+    for (const f of semana) {
+      if (todos.some((p) => p.fecha === f)) continue; // no se pisa lo que ya está puesto
+      for (const p of todos.filter((x) => x.fecha === sumarDias(f, -7))) nuevos.push({ fecha: f, turno: p.turno, persona: p.persona, horas: p.horas, nota: '' });
+    }
+    if (!nuevos.length) return toast('No hay nada que copiar: la semana anterior está vacía o esta ya está rellena', 'error');
+    intentar(() => almacen.crearVarios('planning', nuevos), 'Semana copiada de la anterior');
+  };
+
+  const celda = (f) => {
+    const fuera = claveMes(f) !== clave;
+    const turnos = porDia.get(f) || [];
+    const cerrado = turnos.some((p) => p.persona === 'CERRADO');
+    const grupo = (t, nombre) => {
+      const l = turnos.filter((p) => p.turno === t && p.persona !== 'CERRADO');
+      return l.length ? h('div', { class: 'pl-turno' }, h('span', { class: 'pl-etq' }, nombre), l.map((p) => h('span', { class: 'pl-persona', title: p.nota || null }, p.persona, p.horas !== '' ? h('small', {}, ` ${fmt(p.horas)} h`) : null, p.nota ? h('small', {}, ` · ${p.nota}`) : null))) : null;
+    };
+    return h('td', { class: `pl-dia${fuera ? ' fuera' : ''}${f === hoy ? ' hoy' : ''}` },
+      fuera ? null : h('button', { type: 'button', class: 'pl-boton', 'aria-label': `Editar ${fechaLarga(f)}`, onclick: () => editarDia(ctx, f) },
+        h('span', { class: 'pl-num' }, partes(f).d),
+        cerrado ? h('span', { class: 'etq' }, 'Cerrado') : [grupo('M', 'Mañana'), grupo('T', 'Tarde')]));
+  };
+
+  const horas = new Map();
+  for (const p of delMes) if (p.persona !== 'CERRADO') { const x = horas.get(p.persona) || { persona: p.persona, horas: 0, turnos: 0 }; x.horas += num(p.horas); x.turnos++; horas.set(p.persona, x); }
+
+  return h('div', { class: 'vista' },
+    cabecera('Planning', selectorMes(estado, ctx.redibujar)),
+    h('div', { class: 'tabla-caja' }, h('table', { class: 'planning' },
+      h('thead', {}, h('tr', {}, [1, 2, 3, 4, 5, 6, 0].map((d) => h('th', {}, DIAS[d])), h('th', { class: 'no-imprimir' }, ''))),
+      h('tbody', {}, semanas.map((s) => h('tr', {}, s.map(celda),
+        h('td', { class: 'pl-copiar no-imprimir' }, h('button', { class: 'btn pequeno', type: 'button', title: 'Rellena los días vacíos de esta semana con los turnos de la semana anterior', onclick: () => copiarSemana(s) }, 'Copiar semana anterior'))))))),
+    h('section', { class: 'tarjeta estrecha' }, h('h2', {}, 'Horas del mes'),
+      horas.size ? tabla([
+        { t: 'Persona', v: (x) => x.persona }, { t: 'Turnos', v: (x) => x.turnos, clase: 'num' }, { t: 'Horas', v: (x) => fmt(x.horas), clase: 'num' },
+      ], [...horas.values()].sort((a, b) => b.horas - a.horas)) : h('p', { class: 'vacio' }, 'Sin turnos este mes. Pulsa un día para rellenarlo.')));
+}

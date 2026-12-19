@@ -11,6 +11,7 @@ export class SesionCaducada extends Error {
 }
 
 export class Google {
+  static espera = 1000; // ms antes del primer reintento
   constructor(clientId) { this.clientId = clientId; this.cliente = null; this.temporizador = null; this.alCaducar = () => {}; }
 
   #token() {
@@ -56,7 +57,8 @@ export class Google {
   }
   reanudar() { const t = this.#token(); if (t) this.#programarRenovacion(t.caduca); }
 
-  async api(ruta, { metodo = 'GET', cuerpo, params } = {}) {
+  // Si Google dice «demasiadas peticiones» o «no disponible», espera un poco y lo vuelve a intentar (1 s, 2 s, 4 s).
+  async api(ruta, { metodo = 'GET', cuerpo, params } = {}, intento = 0) {
     const t = this.#token();
     if (!t) throw new SesionCaducada();
     const url = new URL(API + ruta);
@@ -65,12 +67,17 @@ export class Google {
     try {
       resp = await fetch(url, { method: metodo, headers: { Authorization: `Bearer ${t.valor}`, ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
     } catch { throw new Error('Sin conexión con Google. Comprueba Internet y vuelve a intentarlo.'); }
+    if ((resp.status === 429 || resp.status === 503) && intento < 3) {
+      await new Promise((ok) => setTimeout(ok, Google.espera * 2 ** intento));
+      return this.api(ruta, { metodo, cuerpo, params }, intento + 1);
+    }
     if (resp.status === 401) { this.cerrarSesion(); throw new SesionCaducada(); }
     const json = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       const m = json.error?.message || `Error ${resp.status}`;
       if (resp.status === 403) throw new Error(`Google no permite acceder a la hoja con esta cuenta (${m})`);
       if (resp.status === 404) throw new Error('No se encuentra la hoja de cálculo: revisa el ID en Ajustes');
+      if (resp.status === 429) throw new Error('Google está recibiendo demasiados cambios seguidos. Espera un minuto y vuelve a intentarlo.');
       throw new Error(m);
     }
     return json;
@@ -89,6 +96,16 @@ export class Google {
 
 const letra = (i) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
 const rango = (hoja, a1) => encodeURIComponent(`'${hoja}'!${a1}`);
+
+// Si alguien escribe a mano una fecha u hora en la hoja, Google la guarda como número de serie
+// (días desde el 30/12/1899; la hora es la fracción del día). La app trabaja con 'AAAA-MM-DD' y 'HH:MM'.
+const CAMPOS_FECHA = new Set(['fecha']), CAMPOS_HORA = new Set(['hora']);
+const desdeSerie = (c, v) => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return v;
+  if (CAMPOS_FECHA.has(c)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86_400_000).toISOString().slice(0, 10);
+  if (CAMPOS_HORA.has(c)) { const min = Math.round((v - Math.floor(v)) * 1440) % 1440; return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`; }
+  return v;
+};
 
 export class AdaptadorSheets {
   nombre = 'google';
@@ -118,24 +135,26 @@ export class AdaptadorSheets {
       const nuevos = def.campos.filter((c) => !cab.includes(c));
       if (nuevos.length) { cab.push(...nuevos); cabeceras.push({ range: `'${def.hoja}'!A1`, values: [cab] }); }
       this.cab[col] = cab;
-      datos[col] = filas.slice(1).map((f) => Object.fromEntries(cab.map((c, j) => [c, f[j] ?? '']))).filter((reg) => reg.id !== '');
+      datos[col] = filas.slice(1).map((f) => Object.fromEntries(cab.map((c, j) => [c, desdeSerie(c, f[j] ?? '')]))).filter((reg) => reg.id !== '');
     });
     if (cabeceras.length) await this.#api('/values:batchUpdate', { metodo: 'POST', cuerpo: { valueInputOption: 'RAW', data: cabeceras } });
     return datos;
   }
 
   // Fila en el orden de columnas de la pestaña. Las columnas añadidas a mano por alguien no se tocan (null).
-  #fila(col, reg) {
+  #fila(col, reg, vacias = null) {
     const campos = COLECCIONES[col].campos;
-    return this.cab[col].map((c) => (campos.includes(c) ? reg[c] ?? '' : null));
+    return this.cab[col].map((c) => (campos.includes(c) ? reg[c] ?? '' : vacias));
   }
 
-  async #numeroDeFila(col, id) {
+  // Número de fila de cada id, leído justo antes de escribir (el almacén manda las escrituras de una en una,
+  // así que entre esta lectura y la escritura no se mueve ninguna fila por culpa de la propia app).
+  async #filas(col) {
     const hoja = COLECCIONES[col].hoja, L = letra(this.cab[col].indexOf('id'));
     const r = await this.#api(`/values/${rango(hoja, `${L}:${L}`)}`, { params: { valueRenderOption: 'UNFORMATTED_VALUE' } });
-    const i = (r.values || []).findIndex((f) => String(f[0] ?? '') === id);
-    if (i < 1) throw new Error('Ese registro ya no está en la hoja de cálculo (¿lo ha borrado otra persona?). Pulsa «Actualizar».');
-    return i + 1;
+    const filas = new Map();
+    (r.values || []).forEach((f, i) => { const id = String(f[0] ?? ''); if (i > 0 && id && !filas.has(id)) filas.set(id, i + 1); });
+    return filas;
   }
 
   async crear(col, regs) {
@@ -143,20 +162,26 @@ export class AdaptadorSheets {
     await this.#api(`/values/${rango(COLECCIONES[col].hoja, 'A1')}:append`, { metodo: 'POST', params: { valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS' }, cuerpo: { values: regs.map((r) => this.#fila(col, r)) } });
   }
 
-  async actualizar(col, reg) {
-    const n = await this.#numeroDeFila(col, reg.id);
-    await this.#api(`/values/${rango(COLECCIONES[col].hoja, `A${n}`)}`, { metodo: 'PUT', params: { valueInputOption: 'RAW' }, cuerpo: { values: [this.#fila(col, reg)] } });
+  async actualizarVarios(col, regs) {
+    const hoja = COLECCIONES[col].hoja, filas = await this.#filas(col);
+    if (regs.some((r) => !filas.has(r.id))) throw new Error('Ese registro ya no está en la hoja de cálculo (¿lo ha borrado otra persona?). Pulsa «Actualizar».');
+    await this.#api('/values:batchUpdate', { metodo: 'POST', cuerpo: { valueInputOption: 'RAW', data: regs.map((r) => ({ range: `'${hoja}'!A${filas.get(r.id)}`, values: [this.#fila(col, r)] })) } });
   }
 
-  async borrar(col, id) {
-    const n = await this.#numeroDeFila(col, id);
-    await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: [{ deleteDimension: { range: { sheetId: this.hojaId[COLECCIONES[col].hoja], dimension: 'ROWS', startIndex: n - 1, endIndex: n } } }] } });
+  async borrarVarios(col, ids) {
+    const filas = await this.#filas(col);
+    // De abajo arriba, para que borrar una fila no cambie el número de las siguientes. Las que ya no están, ya están borradas.
+    const ns = ids.map((id) => filas.get(id)).filter(Boolean).sort((a, b) => b - a);
+    if (!ns.length) return;
+    const sheetId = this.hojaId[COLECCIONES[col].hoja];
+    await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: ns.map((n) => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: n - 1, endIndex: n } } })) } });
   }
 
+  // Primero escribe lo nuevo encima de lo viejo y después vacía lo que sobre por debajo:
+  // si algo falla a mitad, la pestaña nunca se queda vacía.
   async reemplazar(col, regs) {
     const hoja = COLECCIONES[col].hoja;
-    // Vacía todo menos la cabecera (updateCells sin datos borra los valores del rango).
-    await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: [{ updateCells: { range: { sheetId: this.hojaId[hoja], startRowIndex: 1 }, fields: 'userEnteredValue' } }] } });
-    if (regs.length) await this.#api(`/values/${rango(hoja, 'A1')}:append`, { metodo: 'POST', params: { valueInputOption: 'RAW' }, cuerpo: { values: regs.map((r) => this.#fila(col, r)) } });
+    if (regs.length) await this.#api(`/values/${rango(hoja, 'A2')}`, { metodo: 'PUT', params: { valueInputOption: 'RAW' }, cuerpo: { values: regs.map((r) => this.#fila(col, r, '')) } });
+    await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: [{ updateCells: { range: { sheetId: this.hojaId[hoja], startRowIndex: regs.length + 1 }, fields: 'userEnteredValue' } }] } });
   }
 }

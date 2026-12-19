@@ -41,6 +41,11 @@ pestañas ni el de las columnas, ni borrar la columna `id`.
 No se usan directamente las plantillas antiguas porque su formato (celdas combinadas, un bloque por día con su
 subtotal, columnas que cambian de sitio de un mes a otro, listas sueltas debajo de las tablas) no permite leer y
 escribir con fiabilidad. Lo que contienen se trae con el importador.
+Al importar un mes se sustituye lo que hubiera de ese mes, salvo lo que solo existe en la app: los talleres y
+reservas con lista de inscritos y los visitantes que apuntó un taller (si el Excel trae alguno igual, no se duplica).
+
+Las fechas y horas escritas a mano en la hoja se leen bien aunque Google las guarde como fecha. Los cambios se
+envían de uno en uno y en orden; si Google pide esperar, la app lo reintenta sola unos segundos después.
 
 ## Conectarla con Google Drive (una sola vez)
 

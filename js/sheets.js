@@ -22,6 +22,13 @@ export class Google {
   }
   haySesion() { return !!this.#token(); }
   cerrarSesion() { sessionStorage.removeItem(CLAVE_TOKEN); clearTimeout(this.temporizador); }
+  // Cierra la sesión y retira el permiso que se dio a la app (la próxima vez Google lo vuelve a pedir).
+  async revocar() {
+    const t = this.#token();
+    this.cerrarSesion();
+    if (!t) return;
+    try { await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `token=${encodeURIComponent(t.valor)}` }); } catch { /* sin conexión: el permiso caduca solo en una hora */ }
+  }
 
   async #preparar() {
     if (this.cliente) return;

@@ -1,5 +1,5 @@
 // Arranque de la aplicación: modo (local o Google), navegación y marco común.
-import { leerConfig, guardarConfig } from './config.js';
+import { leerConfig, guardarConfig, olvidarConfig, ERROR_CONFIG } from './config.js';
 import { hoyISO, partes } from './schema.js';
 import { Almacen, AdaptadorLocal } from './store.js';
 import { Google, AdaptadorSheets } from './sheets.js';
@@ -31,17 +31,61 @@ const ctx = {
   mostrarTexto: (titulo, texto) => modal({ titulo, ancho: 720, contenido: h('textarea', { class: 'texto-largo', readonly: true, rows: 22 }, texto) }),
   // Inicia sesión con un ID de cliente (se usa desde Ajustes antes de que exista la hoja de cálculo).
   conectarGoogle: async (clientId) => { const g = new Google(clientId); await g.iniciarSesion(); return g; },
+  // Cierra la sesión de Google en este navegador y retira el permiso.
+  cerrarSesion: async () => { await google?.revocar(); location.reload(); },
+  // Deja este navegador como recién estrenado: sin sesión, sin datos del modo local y sin configuración guardada.
+  // La hoja de Drive no se toca.
+  olvidarNavegador: async () => {
+    await google?.revocar();
+    const local = ctx.almacen?.adaptador instanceof AdaptadorLocal ? ctx.almacen.adaptador : new AdaptadorLocal();
+    await local.borrarTodo();
+    olvidarConfig();
+    location.reload();
+  },
 };
 
 const rutaActual = () => { const r = location.hash.slice(1); return VISTAS.some(([k]) => k === r) ? r : 'inicio'; };
 
+// --- conservar el foco al redibujar ---
+// Cada pantalla se vuelve a pintar entera cuando cambian los datos. Para que eso no saque a nadie del campo en el
+// que está escribiendo, se recuerda qué control tenía el foco (por su «firma»: tipo, etiqueta, texto…), lo escrito
+// y la posición del cursor, y se devuelven al control equivalente de la pantalla nueva.
+const firma = (el) => [el.tagName, el.type || '', el.getAttribute('aria-label') || '', el.name || '', el.getAttribute('placeholder') || '',
+  el.closest('.campo')?.querySelector('.etiqueta')?.textContent || '', el.tagName === 'BUTTON' || el.tagName === 'A' ? el.textContent.trim().slice(0, 40) : ''].join('|');
+const esTexto = (el) => el.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=color]):not([type=file])');
+
+function recordarFoco(raiz) {
+  const el = document.activeElement;
+  if (!el || el === document.body || !raiz.contains(el)) return null;
+  const f = firma(el), n = [...raiz.querySelectorAll(el.tagName)].filter((x) => firma(x) === f).indexOf(el);
+  let sel = null;
+  try { sel = el.selectionStart != null ? [el.selectionStart, el.selectionEnd, el.selectionDirection] : null; } catch { /* tipos sin cursor */ }
+  return { f, tag: el.tagName, n, valor: esTexto(el) ? el.value : null, sel };
+}
+
+function devolverFoco(raiz, foco) {
+  if (!foco) return;
+  const el = [...raiz.querySelectorAll(foco.tag)].filter((x) => firma(x) === foco.f)[foco.n];
+  if (!el) return;
+  if (foco.valor != null && el.value !== foco.valor) el.value = foco.valor; // lo que se estaba escribiendo
+  el.focus({ preventScroll: true });
+  try { if (foco.sel) el.setSelectionRange(...foco.sel); } catch { /* */ }
+}
+
+let redibujoPendiente = 0;
+// Los avisos del almacén llegan a ráfagas (varios guardados seguidos): se agrupan en un solo redibujo por fotograma.
+function programarRedibujo() { if (!redibujoPendiente) redibujoPendiente = requestAnimationFrame(() => { redibujoPendiente = 0; redibujar(); }); }
+
 function redibujar() {
+  if (redibujoPendiente) { cancelAnimationFrame(redibujoPendiente); redibujoPendiente = 0; }
   if (!principal) return;
   const ruta = rutaActual();
   const [, titulo, vista] = VISTAS.find(([k]) => k === ruta);
   document.title = `${titulo} · ${cfg.nombre}`;
   document.querySelectorAll('.nav a').forEach((a) => a.toggleAttribute('aria-current', a.getAttribute('href') === `#${ruta}`));
-  try { principal.replaceChildren(vista.render(ctx)); }
+  const foco = principal.dataset.ruta === ruta ? recordarFoco(principal) : null;
+  principal.dataset.ruta = ruta;
+  try { principal.replaceChildren(vista.render(ctx)); devolverFoco(principal, foco); }
   catch (e) { console.error(e); principal.replaceChildren(h('p', { class: 'error' }, `Error al mostrar la pantalla: ${e.message}`)); }
 }
 
@@ -86,7 +130,7 @@ function marco() {
 // Pantalla a página completa (conectar, cargando, error).
 function pantalla(...hijos) { principal = null; raiz.replaceChildren(h('div', { class: 'pantalla' }, h('div', { class: 'tarjeta' }, hijos))); }
 
-const usarModoLocal = () => h('button', { class: 'btn', type: 'button', onclick: () => { guardarConfig({ clientId: '', spreadsheetId: '' }); location.reload(); } }, 'Cambiar la configuración');
+const usarModoLocal = () => h('button', { class: 'btn', type: 'button', onclick: () => { if (!guardarConfig({ clientId: '', spreadsheetId: '' })) return toast(ERROR_CONFIG, 'error'); location.reload(); } }, 'Cambiar la configuración');
 
 function pantallaConectar(error) {
   pantalla(h('h1', {}, cfg.nombre), h('p', {}, 'Inicia sesión con tu cuenta de Google para abrir los datos del museo.'),
@@ -119,7 +163,7 @@ function arrancar() {
   } else {
     ctx.almacen = new Almacen(new AdaptadorLocal());
   }
-  ctx.almacen.alCambiar((tipo) => { pintarIndicador(); if (tipo === 'datos') redibujar(); });
+  ctx.almacen.alCambiar((tipo) => { pintarIndicador(); if (tipo === 'datos') programarRedibujo(); });
   window.addEventListener('hashchange', redibujar);
   document.addEventListener('sesion-caducada', sesionCaducada);
   // Al volver a la pestaña después de un rato, se releen los datos de Drive (si no hay nada a medias).

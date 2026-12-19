@@ -1,8 +1,9 @@
 // Ajustes: conexión con Google Drive, importación de las plantillas Excel y copias de seguridad.
-import { COLECCIONES, MESES, claveMes, hoyISO, partes, num } from '../schema.js';
-import { leerConfig, guardarConfig } from '../config.js';
+import { COLECCIONES, MESES, claveMes, hoyISO, partes, num, fechaValida } from '../schema.js';
+import { leerConfig, guardarConfig, olvidarConfig, ERROR_CONFIG } from '../config.js';
 import { detectar, IMPORTADORES } from '../excel.js';
 import { h, cabecera, formulario, modal, toast, intentar, cargarXLSX, descargar, confirmar, fmt } from '../ui.js';
+import { espacioLocal } from '../store.js';
 import { equipo, asegurarEquipo, siguienteColor, normNombre, claveNombre, colorValido, conColor, PALETA } from '../equipo.js';
 
 const NOMBRES = { visitantes: 'Datos estadísticos (visitantes)', reservas: 'Reservas', auditorio: 'Auditorio', planning: 'Planning' };
@@ -39,7 +40,7 @@ async function importar(ctx, archivos) {
   const lotes = [];
   for (const archivo of archivos) {
     try {
-      const wb = XLSX.read(await archivo.arrayBuffer());
+      const wb = XLSX.read(new Uint8Array(await archivo.arrayBuffer()), { type: 'array' });
       const tipo = detectar(XLSX, wb);
       if (!tipo) { lotes.push({ archivo: archivo.name, error: 'No se reconoce como ninguna de las cuatro plantillas' }); continue; }
       const r = IMPORTADORES[tipo](XLSX, wb, partes(hoyISO()).y);
@@ -80,6 +81,44 @@ async function importar(ctx, archivos) {
       } }, 'Importar') : null,
     ],
   });
+}
+
+// --- copias de seguridad ---
+const MAX_COPIA = 25 * 1024 * 1024; // 25 MB: muy por encima de lo que ocupan años de datos
+const MAX_TEXTO = 5000;
+
+/**
+ * Comprueba una copia antes de restaurarla. Acepta el formato actual ({ app: 'mudem', datos }) y el antiguo
+ * (las colecciones en la raíz). Los registros que no valen se descartan y se cuentan, para avisar antes de seguir.
+ */
+export function validarCopia(json) {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return { error: 'El archivo no es una copia de seguridad de la app' };
+  const raiz = json.app === 'mudem' && json.datos && typeof json.datos === 'object' ? json.datos : json;
+  const cols = Object.keys(COLECCIONES).filter((c) => c in raiz);
+  if (!cols.length) return { error: 'El archivo no es una copia de seguridad de la app' };
+  const datos = {}, descartes = [];
+  for (const col of cols) {
+    if (!Array.isArray(raiz[col])) return { error: `En la copia, «${col}» no es una lista de registros` };
+    const def = COLECCIONES[col], ids = new Set();
+    datos[col] = [];
+    raiz[col].forEach((r, i) => {
+      const mal = (motivo) => descartes.push(`${col} nº ${i + 1}: ${motivo}`);
+      if (!r || typeof r !== 'object' || Array.isArray(r)) return mal('no es un registro');
+      const id = String(r.id ?? '').trim();
+      if (!id || id.length > 64) return mal('sin id');
+      if (ids.has(id)) return mal('id repetido');
+      if (def.campos.includes('fecha') && !fechaValida(r.fecha)) return mal(`fecha «${String(r.fecha ?? '').slice(0, 20)}» no válida`);
+      for (const c of def.campos) {
+        const v = r[c];
+        if (v != null && typeof v === 'object') return mal(`el campo ${c} no es un valor simple`);
+        if (def.numericos.includes(c) && v !== '' && v != null && !Number.isFinite(Number(v))) return mal(`${c} no es un número`);
+        if (typeof v === 'string' && v.length > MAX_TEXTO) return mal(`${c} demasiado largo`);
+      }
+      ids.add(id);
+      datos[col].push({ ...r, id });
+    });
+  }
+  return { datos, cols, descartes };
 }
 
 // --- equipo: nombres y colores del planning ---
@@ -149,7 +188,7 @@ export function render(ctx) {
   const idDeEnlace = (v) => (v.match(/\/d\/([\w-]{20,})/) || [, v])[1].trim();
   const guardar = () => {
     const v = f.leer();
-    guardarConfig({ clientId: v.clientId, spreadsheetId: idDeEnlace(v.spreadsheetId) });
+    if (!guardarConfig({ clientId: v.clientId, spreadsheetId: idDeEnlace(v.spreadsheetId) })) return toast(ERROR_CONFIG, 'error');
     location.reload();
   };
   const crearHoja = async () => {
@@ -158,12 +197,13 @@ export function render(ctx) {
     try {
       const g = await ctx.conectarGoogle(clientId);
       const id = await g.crearBaseDeDatos(`${cfg.nombre} · Base de datos`);
-      guardarConfig({ clientId, spreadsheetId: id });
+      const guardada = guardarConfig({ clientId, spreadsheetId: id });
       modal({
         titulo: 'Hoja de cálculo creada', ancho: 560,
         contenido: [h('p', {}, 'Se ha creado en tu Drive la hoja «', h('strong', {}, `${cfg.nombre} · Base de datos`), '». Compártela (como editoras) con el resto del equipo.'),
           h('p', {}, 'Su ID es:'), h('pre', { class: 'codigo' }, id),
-          h('p', {}, 'Escríbelo en ', h('code', {}, 'js/config.js'), ' para que la app lo use en todos los ordenadores.')],
+          h('p', {}, 'Escríbelo en ', h('code', {}, 'js/config.js'), ' para que la app lo use en todos los ordenadores.'),
+          guardada ? null : h('p', { class: 'error' }, ERROR_CONFIG, ' Copia el ID antes de cerrar esta ventana.')],
         acciones: [h('button', { class: 'btn primario', type: 'button', onclick: () => location.reload() }, 'Continuar')],
       });
     } catch (e) { toast(e.message, 'error'); }
@@ -187,16 +227,34 @@ export function render(ctx) {
     selector, h('div', { class: 'acciones' }, h('button', { class: 'btn primario', type: 'button', onclick: () => selector.click() }, 'Elegir archivos Excel…')));
 
   // --- copia de seguridad ---
-  const copia = () => descargar(`copia-${cfg.nombre.toLowerCase()}-${hoyISO()}.json`, JSON.stringify(Object.fromEntries(Object.keys(COLECCIONES).map((c) => [c, almacen.lista(c)])), null, 1), 'application/json');
+  const copia = () => descargar(`copia-${cfg.nombre.toLowerCase()}-${hoyISO()}.json`,
+    JSON.stringify({ app: 'mudem', version: 1, creada: new Date().toISOString(), datos: Object.fromEntries(Object.keys(COLECCIONES).map((c) => [c, almacen.lista(c)])) }, null, 1), 'application/json');
   const restaurar = h('input', { type: 'file', accept: '.json', hidden: true, onchange: async (e) => {
     const archivo = e.target.files[0]; e.target.value = '';
     if (!archivo) return;
-    let datos;
-    try { datos = JSON.parse(await archivo.text()); } catch { return toast('El archivo no es una copia de seguridad válida', 'error'); }
-    const cols = Object.keys(COLECCIONES).filter((c) => Array.isArray(datos[c]));
-    if (!cols.length) return toast('El archivo no es una copia de seguridad válida', 'error');
-    if (!await confirmar(`Se sustituirán TODOS los datos actuales por los de la copia (${cols.map((c) => `${datos[c].length} de ${c}`).join(', ')}). ¿Continuar?`, 'Restaurar')) return;
-    if (await intentar(async () => { for (const c of cols) await almacen.reemplazar(c, datos[c]); }, 'Copia restaurada')) ctx.redibujar();
+    if (archivo.size > MAX_COPIA) return toast('El archivo es demasiado grande para ser una copia de la app', 'error');
+    let json;
+    try { json = JSON.parse(await archivo.text()); } catch { return toast('El archivo no es una copia de seguridad válida (no se puede leer)', 'error'); }
+    const v = validarCopia(json);
+    if (v.error) return toast(v.error, 'error');
+    const { datos, cols, descartes } = v;
+    const faltan = Object.keys(COLECCIONES).filter((c) => !cols.includes(c));
+    const m = modal({
+      titulo: 'Restaurar copia de seguridad', ancho: 600,
+      contenido: [
+        h('p', {}, 'Se sustituirán los datos actuales por los de la copia:'),
+        h('ul', { class: 'lista-simple' }, cols.map((c) => h('li', {}, `${c}: ${fmt(datos[c].length)} registros (ahora hay ${fmt(almacen.lista(c).length)})`))),
+        faltan.length ? h('p', { class: 'nota' }, `La copia no trae ${faltan.join(', ')}: eso se queda como está.`) : null,
+        descartes.length ? h('details', { class: 'aviso' }, h('summary', {}, `${fmt(descartes.length)} registros de la copia no son válidos y no se restaurarán`),
+          h('ul', {}, descartes.slice(0, 50).map((d) => h('li', {}, d)), descartes.length > 50 ? h('li', {}, `… y ${fmt(descartes.length - 50)} más`) : null)) : null,
+        h('p', { class: 'aviso' }, 'Descarga antes una copia de lo que hay ahora si puedes necesitarlo.')],
+      acciones: [
+        h('button', { class: 'btn', type: 'button', onclick: () => m.cerrar() }, 'Cancelar'),
+        h('button', { class: 'btn peligro', type: 'button', onclick: async () => {
+          m.cerrar();
+          if (await intentar(() => almacen.lote(async () => { for (const c of cols) await almacen.reemplazar(c, datos[c]); }), 'Copia restaurada')) ctx.redibujar();
+        } }, 'Restaurar')],
+    });
   } });
   const seguridad = h('section', { class: 'tarjeta' },
     h('h2', {}, 'Copia de seguridad'),
@@ -206,5 +264,31 @@ export function render(ctx) {
       h('button', { class: 'btn', type: 'button', onclick: () => restaurar.click() }, 'Restaurar una copia…'),
       h('button', { class: 'btn primario', type: 'button', onclick: copia }, 'Descargar copia')));
 
-  return h('div', { class: 'vista estrecha' }, cabecera('Ajustes'), tarjetaEquipo(ctx), conexion, importacion, seguridad);
+  // --- este navegador: cerrar sesión, espacio usado y borrar lo guardado aquí ---
+  const espacio = h('p', { class: 'nota' });
+  if (!google) espacioLocal().then((e) => {
+    if (!e || !e.total) return;
+    const mb = (b) => (b / 1048576).toLocaleString('es-ES', { maximumFractionDigits: 1 });
+    espacio.textContent = `Los datos ocupan ${mb(e.usado)} MB de los ${mb(e.total)} MB disponibles en este navegador.`;
+    if (e.usado / e.total > 0.8) espacio.className = 'aviso';
+  });
+  const totalLocal = Object.keys(COLECCIONES).reduce((s, c) => s + almacen.lista(c).length, 0);
+  const olvidar = async () => {
+    const texto = google
+      ? 'Se cerrará la sesión de Google y se borrará la configuración guardada en este navegador. Los datos de la hoja de Drive no se tocan.'
+      : `Se borrarán los ${fmt(totalLocal)} registros guardados en este navegador y la configuración. No se pueden recuperar si no tienes una copia de seguridad.`;
+    if (!await confirmar(`${texto} ¿Seguir?`, 'Borrar')) return;
+    try { await ctx.olvidarNavegador(); } catch (e) { toast(`No se ha podido borrar: ${e.message}`, 'error'); }
+  };
+  const navegador = h('section', { class: 'tarjeta' },
+    h('h2', {}, 'Este navegador'),
+    h('p', {}, google
+      ? 'Si usas un ordenador compartido, cierra la sesión al terminar: así nadie más puede abrir los datos desde aquí.'
+      : 'En modo local los datos solo están en este navegador. Descarga copias de seguridad de vez en cuando.'),
+    google ? null : espacio,
+    h('div', { class: 'acciones' },
+      h('button', { class: 'btn peligro', type: 'button', onclick: olvidar }, google ? 'Olvidar este navegador' : 'Borrar los datos de este navegador'),
+      google ? h('button', { class: 'btn primario', type: 'button', onclick: () => ctx.cerrarSesion() }, 'Cerrar sesión de Google') : null));
+
+  return h('div', { class: 'vista estrecha' }, cabecera('Ajustes'), tarjetaEquipo(ctx), conexion, importacion, seguridad, navegador);
 }

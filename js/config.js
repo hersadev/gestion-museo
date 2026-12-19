@@ -21,8 +21,13 @@ export function leerConfig() {
   return { ...CONFIG, ...Object.fromEntries(Object.entries(local).filter(([k, v]) => k in CONFIG && v != null)) };
 }
 
+// Devuelve false si el navegador no deja guardar (modo privado, almacenamiento lleno o bloqueado).
 export function guardarConfig(cambios) {
   let local = {};
   try { local = JSON.parse(localStorage.getItem(CLAVE) || '{}'); } catch { /* */ }
-  localStorage.setItem(CLAVE, JSON.stringify({ ...local, ...cambios }));
+  try { localStorage.setItem(CLAVE, JSON.stringify({ ...local, ...cambios })); return true; } catch { return false; }
 }
+
+export const ERROR_CONFIG = 'Este navegador no deja guardar la configuración (¿ventana privada o almacenamiento bloqueado?). Prueba en una ventana normal.';
+
+export function olvidarConfig() { try { localStorage.removeItem(CLAVE); return true; } catch { return false; } }

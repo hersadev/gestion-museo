@@ -22,7 +22,8 @@ python3 -m http.server 8000
 ```
 
 y abrir <http://localhost:8000>. Mientras no se configure Google funciona en **modo local**: los datos se guardan
-solo en ese navegador. Sirve para probar; para trabajar en equipo hay que conectarla con Drive.
+solo en ese navegador (en IndexedDB; **Ajustes → Este navegador** dice cuánto ocupan). Sirve para probar; para
+trabajar en equipo hay que conectarla con Drive.
 
 En **Ajustes → Importar las plantillas Excel** se cargan los cuatro Excel de siempre (se pueden elegir a la vez).
 Antes de guardar nada se muestra un resumen con los avisos de lo que no se ha podido leer bien.
@@ -72,6 +73,17 @@ navegador no lo permite aparece el aviso «La sesión de Google ha caducado» co
 Si dos personas tienen la app abierta, cada una ve los cambios de la otra al pulsar **Actualizar** (o al volver
 a la pestaña pasados unos minutos).
 
+En un ordenador compartido, al terminar: **Ajustes → Este navegador → Cerrar sesión de Google** (retira también el
+permiso). **Olvidar este navegador** borra además la configuración y lo que hubiera del modo local; la hoja de
+Drive no se toca.
+
+## Copias de seguridad
+
+**Ajustes → Copia de seguridad** descarga todos los datos en un `copia-….json`. Al restaurar, la app comprueba
+cada registro (id, fechas que existan, números) y enseña cuántos descarta antes de sustituir nada; lo que la copia
+no traiga se queda como está. Las copias llevan los datos personales de las inscripciones: `copia-*.json` está en
+`.gitignore`, igual que los Excel, CSV y PDF.
+
 ## Publicarla en GitHub Pages
 
 1. Crear un repositorio y subir esta carpeta.
@@ -81,6 +93,11 @@ a la pestaña pasados unos minutos).
 
 **Importante:** las carpetas `Pantillas/` y `Ejemplo Informes/` contienen nombres, teléfonos y correos de
 visitantes. Están en `.gitignore` para que no se suban; no hay que quitarlas de ahí.
+
+Las acciones del workflow van fijadas por commit; Dependabot ([.github/dependabot.yml](.github/dependabot.yml))
+propone cada mes las versiones nuevas. `index.html` lleva una política de seguridad (CSP): solo se cargan scripts
+y estilos de la propia web y del inicio de sesión de Google, y los datos solo van a la API de Sheets. Si algún día
+se añade otro servicio, hay que añadirlo allí.
 
 ## Estructura
 

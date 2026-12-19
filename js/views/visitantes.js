@@ -7,7 +7,10 @@ import { h, formulario, tabla, cabecera, vacio, modal, confirmar, intentar, fmt 
 const OBS = ['MUS', 'INFO MUS', 'INFO MOLINA', 'INFO AUDITORIO'];
 const ahora = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 // En los botones se ve el código que ya usáis (P, TLF…) y, al lado, lo que significa.
-const opciones = (campo) => CODIGOS[campo].map(([c, t]) => [c, c === t ? c : `${c} · ${t}`, t]);
+// Estos se ven solo por su nombre: su código no le dice nada a quien lo lee.
+const SOLO_NOMBRE = new Set(['IMUS', 'IEXP']);
+const opciones = (campo) => CODIGOS[campo].map(([c, t]) => [c, c === t ? c : SOLO_NOMBRE.has(c) ? t : `${c} · ${t}`, t]);
+const nombreEspacio = (c) => (SOLO_NOMBRE.has(c) ? CODIGOS.espacio.find(([k]) => k === c)[1] : c);
 
 // En una entrada nueva no se piden hora ni turno: se ponen solos al guardar (solo se ven al editar).
 function campos(v = {}, { nuevo } = {}) {
@@ -125,7 +128,7 @@ export function render(ctx) {
       { t: 'Procedencia', v: (r) => r.procedencia, clase: 'largo' },
       { t: 'Tipo', v: (r) => r.tipo },
       { t: 'Serv.', v: (r) => r.categoria },
-      { t: 'Espacio', v: (r) => varios(r.espacio).join(' · ') },
+      { t: 'Espacio', v: (r) => varios(r.espacio).map(nombreEspacio).join(' · ') },
       { t: 'Conoc.', v: (r) => r.conocido },
       { t: 'Observaciones', v: (r) => r.observaciones, clase: 'largo' },
     ], delDia, { alPulsar: editar }) : vacio('Todavía no hay registros este día.'));

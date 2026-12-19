@@ -34,12 +34,12 @@ code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9
 .superior-dentro { max-width: 1280px; margin: 0 auto; padding: 10px 28px; display: flex; align-items: center; gap: 24px; }
 .marca { font-weight: 700; font-size: 1.25rem; letter-spacing: .04em; color: var(--tinta); text-decoration: none; line-height: 1.1; flex: none; }
 .marca small { display: block; font-weight: 400; font-size: .75rem; letter-spacing: 0; color: var(--tinta-2); }
-.nav { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav { flex: 1; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .nav::-webkit-scrollbar { display: none; }
-.nav a { padding: 8px 12px; border-radius: 6px; color: var(--tinta); text-decoration: none; white-space: nowrap; }
+.nav a { flex: 1 1 0; text-align: center; padding: 8px 12px; border-radius: 6px; color: var(--tinta); text-decoration: none; white-space: nowrap; }
 .nav a:hover { background: var(--superficie-2); }
 .nav a[aria-current] { background: var(--acento-suave); color: var(--acento-fuerte); font-weight: 600; }
-.indicador { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
+.indicador { display: flex; gap: 8px; align-items: center; flex: none; }
 .contenido { min-width: 0; }
 #principal { padding: 24px 28px 48px; max-width: 1280px; margin: 0 auto; }
 .vista { display: flex; flex-direction: column; gap: 16px; }
@@ -207,6 +207,10 @@ details ul { margin: 6px 0 0; padding-left: 20px; font-size: .875rem; max-height
 /* ---------- pantallas pequeñas ---------- */
 @media (max-width: 900px) {
   .superior-dentro { flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; }
+  .indicador { margin-left: auto; }
+  /* Dos filas iguales de cuatro secciones */
+  .nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }
+  .nav a { overflow: hidden; text-overflow: ellipsis; }
   .marca small { display: none; }
   .nav { flex: 1 1 100%; order: 3; }
   #principal { padding: 16px 16px 40px; }
@@ -256,8 +260,8 @@ details.plegable .form { margin-top: 10px; }
   /* Cabecera: no se queda fija (ocupa mucho) y las secciones se reparten en dos filas, todas a la vista */
   .superior { position: static; }
   .superior-dentro { gap: 4px 10px; padding: 8px 12px 6px; }
-  .nav { flex-wrap: wrap; overflow: visible; gap: 2px; }
-  .nav a { flex: 1 1 auto; text-align: center; padding: 9px 8px; font-size: .9rem; }
+  .nav { grid-template-columns: repeat(4, auto); gap: 2px; }
+  .nav a { padding: 9px 4px; font-size: .9rem; }
   .indicador .etq { padding: 4px 10px; }
 
   /* Letra de 16 px en los campos: con menos, el iPhone amplía la página al tocarlos */

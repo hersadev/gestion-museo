@@ -11,17 +11,17 @@ const opciones = (campo) => CODIGOS[campo].map(([c, t]) => [c, c === t ? c : `${
 // En una entrada nueva no se piden hora ni turno: se ponen solos al guardar (solo se ven al editar).
 function campos(v = {}, { nuevo } = {}) {
   return [
-    // Rejilla de 4 columnas: arriba los campos de texto y debajo los grupos de botones, de dos en dos.
-    { k: 'visitantes', etiqueta: 'Nº visitantes', tipo: 'number', min: 1, paso: 1, ancho: 1, inicial: 1, obligatorio: true },
+    // Mismo orden que las columnas de la ficha de Datos Estadísticos, de izquierda a derecha en una rejilla de 4 columnas.
+    nuevo ? null : { k: 'turno', etiqueta: 'Turno', tipo: 'botones', opciones: [['M', 'Mañana'], ['T', 'Tarde']], ancho: 1, inicial: turnoDeHora(v.hora || ahora()) },
     nuevo ? null : { k: 'hora', etiqueta: 'Hora', tipo: 'time', ancho: 1, inicial: ahora(), obligatorio: true },
-    nuevo ? null : { k: 'turno', etiqueta: 'Turno', tipo: 'botones', opciones: [['M', 'Mañana'], ['T', 'Tarde']], ancho: 2, inicial: turnoDeHora(v.hora || ahora()) },
-    { k: 'procedencia', etiqueta: 'Procedencia', lista: SUGERENCIAS, ancho: nuevo ? 1 : 2, inicial: 'MOLINA', obligatorio: true },
-    { k: 'observaciones', etiqueta: 'Observaciones', lista: OBS, ancho: 2 },
     { k: 'contacto', etiqueta: 'Vía de contacto', tipo: 'botones', opciones: opciones('contacto'), ancho: 2, inicial: 'P', obligatorio: true },
+    { k: 'visitantes', etiqueta: 'Nº visitantes', tipo: 'number', min: 1, paso: 1, ancho: nuevo ? 2 : 1, inicial: 1, obligatorio: true },
+    { k: 'edad', etiqueta: 'Edad', tipo: 'botones', opciones: opciones('edad'), ancho: nuevo ? 4 : 3, obligatorio: true },
+    { k: 'procedencia', etiqueta: 'Procedencia', lista: SUGERENCIAS, ancho: 2, inicial: 'MOLINA', obligatorio: true },
     { k: 'tipo', etiqueta: 'Tipo de visitante', tipo: 'botones', opciones: opciones('tipo'), ancho: 2, inicial: 'R', obligatorio: true },
-    { k: 'edad', etiqueta: 'Edad', tipo: 'botones', opciones: opciones('edad'), ancho: 2, obligatorio: true },
     { k: 'categoria', etiqueta: 'Servicio', tipo: 'botones', opciones: opciones('categoria'), ancho: 2, obligatorio: true },
-    { k: 'conocido', etiqueta: '¿Cómo ha conocido el centro?', tipo: 'botones', opciones: opciones('conocido'), ancho: 4, obligatorio: true },
+    { k: 'conocido', etiqueta: '¿Cómo ha conocido el centro?', tipo: 'botones', opciones: opciones('conocido'), ancho: 2, obligatorio: true },
+    { k: 'observaciones', etiqueta: 'Observaciones', lista: OBS, ancho: 4 },
   ].filter(Boolean);
 }
 
@@ -95,10 +95,10 @@ export function render(ctx) {
   const lista = h('section', { class: 'tarjeta' },
     h('h2', {}, `Registros del día`, h('span', { class: 'contador' }, `${fmt(total)} visitantes`)),
     delDia.length ? tabla([
-      { t: 'Hora', v: (r) => r.hora },
       { t: 'M/T', v: (r) => r.turno },
-      { t: 'Nº', v: (r) => fmt(r.visitantes), clase: 'num' },
+      { t: 'Hora', v: (r) => r.hora },
       { t: 'Cont.', v: (r) => r.contacto },
+      { t: 'Nº', v: (r) => fmt(r.visitantes), clase: 'num' },
       { t: 'Edad', v: (r) => r.edad },
       { t: 'Procedencia', v: (r) => r.procedencia, clase: 'largo' },
       { t: 'Tipo', v: (r) => r.tipo },

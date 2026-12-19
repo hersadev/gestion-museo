@@ -53,7 +53,7 @@ export function render(ctx) {
       { t: 'Día', v: (r) => `${DIAS[diaSemana(r.fecha)].slice(0, 3)} ${partes(r.fecha).d}` },
       { t: 'Turno', v: (r) => r.turno },
       { t: 'Hora', v: (r) => r.hora },
-      { t: 'Actividad', v: (r) => r.actividad },
+      { t: 'Actividad', v: (r) => r.actividad, clase: 'largo' },
       { t: 'Asistentes', v: (r) => (r.asistentes === '' ? '' : fmt(r.asistentes)), clase: 'num' },
       { t: 'Estado', v: estadoDe },
     ], lista, { alPulsar: (r) => editar(ctx, r), pie: [{ v: `${activos.length} actos`, cols: 4 }, { v: fmt(total), clase: 'num' }, { v: '' }] })

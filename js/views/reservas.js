@@ -52,8 +52,8 @@ function seccionInscritos(ctx, reserva, alCambiar) {
     caja.replaceChildren(
       h('h3', {}, 'Inscritos', h('span', { class: 'contador' }, `${fmt(suma('ninos') + suma('adultos'))} plazas · ${fmt(suma('asistentes'))} asistentes`)),
       lista.length ? tabla([
-        { t: 'Nombre', v: (i) => i.nombre }, { t: 'Niños', v: (i) => i.ninos, clase: 'num' }, { t: 'Adultos', v: (i) => i.adultos, clase: 'num' },
-        { t: 'Contacto', v: (i) => i.contacto }, { t: 'Notas', v: (i) => i.notas }, { t: 'Asistieron', v: asistencia, clase: 'num' }, { t: '', v: quitar },
+        { t: 'Nombre', v: (i) => i.nombre, clase: 'largo' }, { t: 'Niños', v: (i) => i.ninos, clase: 'num' }, { t: 'Adultos', v: (i) => i.adultos, clase: 'num' },
+        { t: 'Contacto', v: (i) => i.contacto }, { t: 'Notas', v: (i) => i.notas, clase: 'largo' }, { t: 'Asistieron', v: asistencia, clase: 'num' }, { t: '', v: quitar },
       ], lista) : vacio('Sin inscritos. Úsalo en talleres familiares, escape rooms y otras actividades con lista.'),
       f.el, h('div', { class: 'acciones' }, h('button', { class: 'btn', type: 'button', onclick: anadir }, 'Añadir inscrito')));
   };
@@ -113,8 +113,8 @@ export function render(ctx) {
       { t: 'Día', v: (r) => `${DIAS[diaSemana(r.fecha)].slice(0, 3)} ${partes(r.fecha).d}` },
       { t: 'Hora', v: (r) => r.hora },
       { t: 'Tipo', v: (r) => h('strong', {}, r.tipo) },
-      { t: 'Actividad', v: (r) => r.actividad },
-      { t: 'Centro / grupo', v: (r) => [r.centro, r.curso].filter(Boolean).join(' · ') },
+      { t: 'Actividad', v: (r) => r.actividad, clase: 'largo' },
+      { t: 'Centro / grupo', v: (r) => [r.centro, r.curso].filter(Boolean).join(' · '), clase: 'largo' },
       { t: 'Previstos', v: (r) => (r.previstos === '' ? (plazas(r) || '') : fmt(r.previstos)), clase: 'num' },
       { t: 'Reales', v: (r) => (r.reales === '' ? '' : fmt(r.reales)), clase: 'num' },
       { t: 'Guía', v: (r) => r.guia },

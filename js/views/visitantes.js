@@ -83,11 +83,11 @@ export function render(ctx) {
       { t: 'Nº', v: (r) => fmt(r.visitantes), clase: 'num' },
       { t: 'Cont.', v: (r) => r.contacto },
       { t: 'Edad', v: (r) => r.edad },
-      { t: 'Procedencia', v: (r) => r.procedencia },
+      { t: 'Procedencia', v: (r) => r.procedencia, clase: 'largo' },
       { t: 'Tipo', v: (r) => r.tipo },
       { t: 'Serv.', v: (r) => r.categoria },
       { t: 'Conoc.', v: (r) => r.conocido },
-      { t: 'Observaciones', v: (r) => r.observaciones },
+      { t: 'Observaciones', v: (r) => r.observaciones, clase: 'largo' },
     ], delDia, { alPulsar: editar }) : vacio('Todavía no hay registros este día.'));
 
   return h('div', { class: 'vista' },

@@ -86,7 +86,7 @@ export function render(ctx) {
     };
     return h('td', { class: `pl-dia${fuera ? ' fuera' : ''}${f === hoy ? ' hoy' : ''}` },
       fuera ? null : h('button', { type: 'button', class: 'pl-boton', 'aria-label': `Editar ${fechaLarga(f)}`, onclick: () => editarDia(ctx, f) },
-        h('span', { class: 'pl-num' }, partes(f).d),
+        h('span', { class: 'pl-num' }, h('span', { class: 'pl-sem' }, DIAS[diaSemana(f)].slice(0, 3)), partes(f).d),
         cerrado ? h('span', { class: 'etq' }, 'Cerrado') : [grupo('M', 'Mañana'), grupo('T', 'Tarde')]));
   };
 

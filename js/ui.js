@@ -130,13 +130,20 @@ export const cabecera = (titulo, ...derecha) => h('div', { class: 'cabecera' }, 
 
 export const vacio = (texto) => h('p', { class: 'vacio' }, texto);
 
-/** Tabla sencilla: columnas = [{ t: 'Título', v: (fila) => contenido, clase }] */
+/** Tabla sencilla: columnas = [{ t: 'Título', v: (fila) => contenido, clase }]
+ *  Con 6 columnas o más, en el móvil cada fila se muestra como una ficha (clase «largo»: ocupa toda la fila). */
 export function tabla(columnas, filas, { alPulsar, pie } = {}) {
-  return h('div', { class: 'tabla-caja' }, h('table', {},
+  return h('div', { class: `tabla-caja${columnas.length >= 6 ? ' apilable' : ''}` }, h('table', {},
     h('thead', {}, h('tr', {}, columnas.map((c) => h('th', { class: c.clase }, c.t)))),
     h('tbody', {}, filas.map((f) => h('tr', { class: alPulsar ? 'pulsable' : null, tabindex: alPulsar ? 0 : null, onclick: alPulsar ? () => alPulsar(f) : null, onkeydown: alPulsar ? (e) => { if (e.key === 'Enter') alPulsar(f); } : null },
-      columnas.map((c) => h('td', { class: c.clase }, c.v(f)))))),
-    pie ? h('tfoot', {}, h('tr', {}, pie.map((p) => h('td', { class: p?.clase, colspan: p?.cols }, p?.v ?? '')))) : null));
+      columnas.map((c) => h('td', { class: c.clase, 'data-etq': c.t || null }, c.v(f)))))),
+    pie ? h('tfoot', {}, h('tr', {}, pieConEtiquetas(columnas, pie).map(([p, etq]) => h('td', { class: p?.clase, colspan: p?.cols, 'data-etq': etq }, p?.v ?? '')))) : null));
+}
+
+// Cada celda del pie lleva el título de la columna que tiene encima (si ocupa una sola), para la vista en fichas.
+function pieConEtiquetas(columnas, pie) {
+  let i = 0;
+  return pie.map((p) => { const n = p?.cols || 1, etq = n === 1 && p?.clase === 'num' ? columnas[i]?.t || null : null; i += n; return [p, etq]; });
 }
 
 let xlsxCargando;

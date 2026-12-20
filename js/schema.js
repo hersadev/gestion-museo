@@ -43,6 +43,12 @@ export const COLECCIONES = {
     campos: ['id', 'fecha', 'nombre'],
     numericos: [],
   },
+  // Notas del planning: una por mes (fecha: el día 1 del mes). Permisos, compensaciones de festivos, talleres…
+  notas: {
+    hoja: 'Notas',
+    campos: ['id', 'fecha', 'texto'],
+    numericos: [],
+  },
   incidencias: {
     hoja: 'Incidencias',
     // detecta: quién la ha detectado · lugar: dónde · cumplimiento y foto: si / no

@@ -1,5 +1,5 @@
 // Planning mensual del equipo: quién trabaja cada mañana y cada tarde, y cuántas horas. Los días de fiesta salen en
-// rojo y sus horas se cuentan aparte (plus por fiesta).
+// rojo y sus horas se cuentan aparte (plus por fiesta). Cada mes tiene sus notas.
 import { DIAS, claveMes, iso, diaSemana, diasDelMes, sumarDias, hoyISO, num, fechaLarga, partes, nuevoId } from '../schema.js';
 import { h, tabla, cabecera, modal, intentar, selectorMes, fmt, toast } from '../ui.js';
 import { nombresEquipo, colorDe, persona, nombreCanonico, claveNombre } from '../equipo.js';
@@ -49,6 +49,26 @@ export async function marcarFestivo(almacen, fecha, si, nombre = '') {
   const del = almacen.lista('festivos').filter((f) => f.fecha === fecha);
   if (si && !del.length) await almacen.crear('festivos', { fecha, nombre });
   if (!si && del.length) await almacen.borrarVarios('festivos', del.map((f) => f.id));
+}
+
+// Notas del mes: una por mes. Gana el último que guarda; si dos ordenadores la crean a la vez, los dos se quedan con
+// la de id mayor y quitan la otra (como en guardarDia, así no quedan dos notas del mismo mes).
+const notasDel = (almacen, mes) => almacen.lista('notas').filter((n) => claveMes(n.fecha) === mes);
+const masNueva = (l) => l.reduce((a, b) => (b.id > a.id ? b : a));
+export const notaDelMes = (almacen, mes) => { const l = notasDel(almacen, mes); return l.length ? masNueva(l).texto : ''; };
+
+export async function guardarNota(almacen, mes, texto) {
+  texto = String(texto ?? '').trim();
+  await almacen.refrescar(['notas']).catch(() => {});
+  await almacen.lote(async () => {
+    const l = notasDel(almacen, mes);
+    if (!texto) { if (l.length) await almacen.borrarVarios('notas', l.map((n) => n.id)); return; }
+    if (l.length) { const n = masNueva(l); if (n.texto !== texto) await almacen.actualizar('notas', n.id, { texto }); }
+    else await almacen.crear('notas', { fecha: `${mes}-01`, texto });
+    await almacen.refrescar(['notas']).catch(() => {});
+    const ahora = notasDel(almacen, mes);
+    if (ahora.length > 1) { const gana = masNueva(ahora); await almacen.borrarVarios('notas', ahora.filter((n) => n !== gana).map((n) => n.id)); }
+  });
 }
 
 function editarDia(ctx, fecha) {
@@ -153,12 +173,28 @@ export function render(ctx) {
   }
   const fiestasMes = [...festivos].filter((f) => claveMes(f) === clave).sort();
 
+  // Notas: se guardan al salir del cuadro (o con el botón). Mientras se escribe, la pantalla no se redibuja sola.
+  let guardada = notaDelMes(almacen, clave);
+  const notas = h('textarea', { class: 'pl-notas no-imprimir', rows: Math.min(12, Math.max(4, guardada.split('\n').length + 1)), 'aria-label': 'Notas del mes',
+    placeholder: 'Permisos, PNR, compensaciones de festivos, talleres… Se guarda al salir del cuadro.' }, guardada);
+  const guardarNotas = () => {
+    const t = notas.value.trim();
+    if (t === guardada) return;
+    guardada = t;
+    intentar(() => guardarNota(almacen, clave, t), t ? 'Notas guardadas' : 'Notas borradas');
+  };
+  notas.addEventListener('change', guardarNotas);
+
   return h('div', { class: 'vista' },
     cabecera('Planning', selectorMes(estado, ctx.redibujar)),
     h('div', { class: 'tabla-caja' }, h('table', { class: 'planning' },
       h('thead', {}, h('tr', {}, [1, 2, 3, 4, 5, 6, 0].map((d) => h('th', {}, DIAS[d])), h('th', { class: 'no-imprimir' }, ''))),
       h('tbody', {}, semanas.map((s) => h('tr', {}, s.map(celda),
         h('td', { class: 'pl-copiar no-imprimir' }, h('button', { class: 'btn pequeno', type: 'button', title: 'Rellena los días vacíos de esta semana con los turnos de la semana anterior', onclick: () => copiarSemana(s) }, 'Copiar semana anterior'))))))),
+    h('section', { class: 'tarjeta estrecha' }, h('h2', {}, 'Notas del mes'), notas,
+      // Al imprimir, el texto entero (un cuadro de texto se cortaría).
+      h('p', { class: 'pl-notas-texto solo-imprimir' }, guardada || 'Sin notas.'),
+      h('div', { class: 'acciones no-imprimir' }, h('button', { class: 'btn', type: 'button', onclick: guardarNotas }, 'Guardar notas'))),
     h('section', { class: 'tarjeta estrecha' }, h('h2', {}, 'Horas del mes'),
       h('p', { class: 'nota' }, fiestasMes.length
         ? `Festivos: ${fiestasMes.map((f) => partes(f).d).join(', ').replace(/, (\d+)$/, ' y $1')}. Las horas de esos días cuentan para el plus por fiesta.`

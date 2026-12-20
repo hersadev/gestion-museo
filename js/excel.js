@@ -197,14 +197,24 @@ export function esRojo(cel) {
 }
 
 // Un día es festivo si su cabecera («JUEVES 1») está en rojo o si lo están sus celdas de la semana.
+// Lo que haya escrito a la derecha del calendario (de la columna P en adelante) son las notas del mes.
+const COL_NOTAS = 15;
+// Nombres escritos de otra forma en algún Excel.
+const ALIAS = { MARIA: 'MARÍA', 'JUANJO JOSÉ': 'JUANJO', 'JUANJO JOSE': 'JUANJO' };
 export function importarPlanning(XLSX, wb, anioDef) {
-  const registros = [], avisos = [], festivos = new Set();
+  const registros = [], avisos = [], festivos = new Set(), notas = [];
   for (const nombre of wb.SheetNames) {
     const L = lector(XLSX, wb.Sheets[nombre]);
     const a1 = L.celda(0, 0);
     let anio = anioDef, mes = mesDeNombre(nombre);
     if (a1 && typeof a1.v === 'number') { const p = L.serie(a1.v); if (p && p.y > 2000) { anio = p.y; mes = p.m; } }
     if (!mes) { avisos.push(`Hoja «${nombre}»: no se reconoce el mes, omitida`); continue; }
+    const lineas = [];
+    for (let f = 0; f < L.filas; f++) for (let c = COL_NOTAS; c < L.cols; c++) {
+      const cel = L.celda(f, c), t = String(cel?.w ?? cel?.v ?? '').trim();
+      if (t) lineas.push(t);
+    }
+    if (lineas.length) notas.push({ id: nuevoId(), fecha: iso(anio, mes, 1), texto: lineas.join('\n') });
     let dias = {}, turno = 'M'; const vistos = new Set();
     for (let f = 1; f < L.filas; f++) {
       // ¿Fila de cabecera de semana («LUNES 5 | MARTES 6 | …»)?
@@ -221,7 +231,7 @@ export function importarPlanning(XLSX, wb, anioDef) {
         if (esRojo(L.celda(f, Number(c))) || esRojo(L.celda(f, Number(c) + 1))) festivos.add(iso(anio, mes, dia));
         let persona = txt(L.celda(f, Number(c))).toUpperCase();
         if (!persona) continue;
-        if (persona === 'MARIA') persona = 'MARÍA';
+        persona = ALIAS[persona] || persona;
         const fecha = iso(anio, mes, dia);
         const H = L.celda(f, Number(c) + 1);
         let horas = '', nota = '';
@@ -237,7 +247,7 @@ export function importarPlanning(XLSX, wb, anioDef) {
       }
     }
   }
-  return { registros, avisos, festivos: [...festivos].sort().map((fecha) => ({ id: nuevoId(), fecha, nombre: '' })) };
+  return { registros, avisos, notas, festivos: [...festivos].sort().map((fecha) => ({ id: nuevoId(), fecha, nombre: '' })) };
 }
 
 // ---------- Detección del tipo de plantilla ----------

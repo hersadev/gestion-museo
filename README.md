@@ -9,7 +9,7 @@ Aplicación web para llevar desde un mismo sitio lo que hasta ahora estaba en cu
 | **Reservas** | `Reservas` | Visitas guiadas, talleres y actividades, con lista de inscritos y asistencia. |
 | **Talleres** | las listas de inscritos de `Reservas` | Talleres con plazas, acompañantes (talleres familiares) e inscripción; el día del taller se pasa lista y quienes vienen se apuntan solos en Visitantes. |
 | **Auditorio** | `AUDITORIO` | Actos del auditorio y nº de asistentes. |
-| **Planning** | `PLANNING MUDEM` | Turnos de mañana y tarde, y horas por persona. Los festivos (los días en rojo del Excel) salen en rojo y sus turnos y horas se cuentan aparte, para el plus por fiesta. |
+| **Planning** | `PLANNING MUDEM` | Turnos de mañana y tarde, y horas por persona. Los festivos (los días en rojo del Excel) salen en rojo y sus turnos y horas se cuentan aparte, para el plus por fiesta. Cada mes tiene sus notas (permisos, compensaciones, talleres…); al importar se traen las que hay escritas a la derecha del calendario. |
 | **Incidencias** | — | Incidencias de cada mes: día, quién la detectó, dónde, qué ha pasado, si se ha seguido el cumplimiento y si se ha hecho foto. |
 
 Es una web estática (HTML + JavaScript, sin servidor ni compilación), pensada para alojarse en GitHub Pages.
@@ -32,7 +32,7 @@ Antes de guardar nada se muestra un resumen con los avisos de lo que no se ha po
 
 ## Cómo se guardan los datos en Drive
 
-Una sola hoja de cálculo con una pestaña por sección (`Visitantes`, `Reservas`, `Inscritos`, `Auditorio`, `Equipo`, `Planning`, `Festivos`, `Incidencias`).
+Una sola hoja de cálculo con una pestaña por sección (`Visitantes`, `Reservas`, `Inscritos`, `Auditorio`, `Equipo`, `Planning`, `Festivos`, `Notas`, `Incidencias`).
 En `Equipo` están los nombres del equipo y su color en el planning; se cambian desde **Ajustes → Equipo** (mientras esté
 vacía se usan los nombres de `js/config.js`).
 Los talleres son filas de `Reservas` (tipo `TALLER`, con plazas) y sus inscripciones están en `Inscritos`. Los registros
@@ -179,6 +179,7 @@ node tests/script.mjs         # el script de la hoja: la clave, las operaciones 
 node tests/dos-ordenadores.mjs  # dos ordenadores a la vez contra la misma hoja (cambios cruzados, carreras)
 node tests/vistas.mjs         # pestañas de lectura: se crean, leen las columnas correctas y no estorban
 node tests/festivos.mjs       # festivos: los días en rojo del Excel, marcarlos desde dos ordenadores e importarlos
+node tests/notas.mjs          # notas del mes: del Excel, desde dos ordenadores a la vez y al importar
 node tests/estadisticas.mjs   # espacios (también los de información) e incidencias en Estadísticas
 node tests/excel-anio.mjs     # Excel del año: una hoja por mes, igual que la del mes, y se vuelve a importar igual
 node tests/ano-completo.mjs   # un año entero con dos ordenadores a la vez: todo lo apuntado, cruzado y comprobado

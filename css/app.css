@@ -162,6 +162,9 @@ table.planning th { text-align: center; }
 .pl-dia.festivo .pl-num { color: var(--error); }
 .pl-dia.hoy.festivo .pl-num { background: var(--error); color: var(--sobre-error); }
 .etq.festivo { background: var(--error); color: var(--sobre-error); border-color: transparent; }
+.pl-notas { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.45; }
+.pl-notas-texto { white-space: pre-wrap; margin: 0; }
+.solo-imprimir { display: none; }
 .pl-boton { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; min-height: 96px; padding: 6px 8px; cursor: pointer; }
 .pl-boton:hover { background: var(--superficie-2); }
 .pl-boton:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
@@ -350,6 +353,8 @@ details.plegable .form { margin-top: 10px; }
   body { background: #fff; }
   .tarjeta, .dato { box-shadow: none; break-inside: avoid; }
   .barra { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .solo-imprimir { display: block; }
+  .pl-dia.festivo, .etq.festivo { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
 .modal-cuerpo .vacio { margin-bottom: 12px; }

@@ -31,6 +31,13 @@ export function combinarFestivos(ctx, l) {
   return ctx.almacen.lista('festivos').filter((f) => !meses.has(claveMes(f.fecha))).concat(l.festivos);
 }
 
+// Las notas de los meses que traen notas en el Excel quedan como en el Excel; las de los demás meses (también las
+// escritas en la app en un mes cuyo Excel no trae ninguna) no se tocan.
+export function combinarNotas(ctx, l) {
+  const meses = new Set(l.notas.map((n) => claveMes(n.fecha)));
+  return ctx.almacen.lista('notas').filter((n) => !meses.has(claveMes(n.fecha))).concat(l.notas);
+}
+
 export function combinar(ctx, l) {
   const conservar = seConserva(ctx, l.tipo);
   const actuales = ctx.almacen.lista(l.tipo);
@@ -70,6 +77,7 @@ async function importar(ctx, archivos) {
         (l.totales || []).some((t) => t.enExcel != null && t.enExcel !== t.importado) ? h('details', {}, h('summary', {}, 'Meses cuyo total no coincide con el del Excel'),
           h('ul', {}, l.totales.filter((t) => t.enExcel != null && t.enExcel !== t.importado).map((t) => h('li', {}, `${t.hoja}: las filas suman ${fmt(t.importado)} y la celda de total del Excel dice ${fmt(t.enExcel)} (algún subtotal de la hoja no abarca todas sus filas).`)))) : null,
         l.avisos.length ? h('details', {}, h('summary', {}, `${l.avisos.length} avisos al leer el archivo`), h('ul', {}, l.avisos.map((a) => h('li', {}, a)))) : null,
+        l.notas?.length ? h('p', { class: 'nota' }, `Notas de ${l.notas.length} ${l.notas.length === 1 ? 'mes' : 'meses'} (lo escrito a la derecha del calendario).`) : null,
         l.festivos ? h('p', { class: 'nota' }, l.festivos.length ? `Festivos (días en rojo): ${l.festivos.map((f) => fechaCorta(f.fecha)).join(', ')}.` : 'No hay días marcados en rojo como festivos.') : null,
         l.tipo === 'reservas' ? h('p', { class: 'nota' }, 'Las listas de inscritos que hay debajo de cada tabla no se importan (cada mes tienen un formato distinto).') : null,
       ])),
@@ -80,12 +88,13 @@ async function importar(ctx, archivos) {
         let repetidos = 0;
         const ok = await intentar(() => ctx.almacen.lote(async () => {
           // Con lo último de la hoja: lo que haya apuntado otro ordenador en otros meses se conserva.
-          await ctx.almacen.refrescar([...new Set(validos.map((l) => l.tipo).concat('inscritos', 'festivos'))]);
+          await ctx.almacen.refrescar([...new Set(validos.map((l) => l.tipo).concat('inscritos', 'festivos', 'notas'))]);
           for (const l of validos) {
             const c = combinar(ctx, l);
             repetidos += c.repetidos;
             await ctx.almacen.reemplazar(l.tipo, c.lista);
             if (l.festivos) await ctx.almacen.reemplazar('festivos', combinarFestivos(ctx, l));
+            if (l.notas?.length) await ctx.almacen.reemplazar('notas', combinarNotas(ctx, l));
           }
         }), 'Importación terminada');
         if (ok && repetidos) toast(`${fmt(repetidos)} registros del Excel ya estaban en la app y no se han duplicado`);

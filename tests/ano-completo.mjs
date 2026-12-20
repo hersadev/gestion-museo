@@ -16,7 +16,7 @@ import { ScriptHoja, AdaptadorSheets } from '../js/sheets.js';
 import { Almacen } from '../js/store.js';
 import { COLECCIONES, MESES, iso, diasDelMes, diaSemana, turnoDeHora, claveMes, normalizar, num } from '../js/schema.js';
 import { calcular, textoInforme } from '../js/stats.js';
-import { guardarDia, marcarFestivo, esFestivo } from '../js/views/planning.js';
+import { guardarDia, marcarFestivo, esFestivo, guardarNota, notaDelMes } from '../js/views/planning.js';
 import { asegurarEquipo, claveNombre } from '../js/equipo.js';
 import { exportarEstadisticos } from '../js/excel.js';
 import { VISTAS, BORRADO } from '../js/vistas.js';
@@ -105,6 +105,7 @@ const deLaPrueba = {
   incidencias: (r) => r.id.startsWith(PRE), planning: (r) => String(r.nota).startsWith('PRUEBA'), equipo: () => false,
   // Los festivos de la prueba van en 2031 y con el nombre «PRUEBA»: así nunca toca los festivos de verdad.
   festivos: (r) => String(r.nombre) === 'PRUEBA',
+  notas: (r) => String(r.texto).startsWith('PRUEBA'),
 };
 async function alta(pc, col, regs) { const hechos = await pc.crearVarios(col, regs.map((r) => ({ id: nuevo(col), ...r }))); for (const r of hechos) modelo[col].set(r.id, r); return hechos; }
 // Solo los campos que cambian, sobre lo que haya en el modelo (el otro ordenador puede haber cambiado otros).
@@ -376,7 +377,7 @@ await fase('Planning: cada uno rellena días distintos a la vez; luego los dos e
 
 // =====================================================================================================
 let C;
-await fase('Festivos: los dos marcan el mismo día a la vez, uno desmarca mientras el otro marca otro', async () => {
+await fase('Festivos y notas del mes (en 2031): los dos marcan el mismo día y escriben la misma nota a la vez', async () => {
   const dias = ['2031-01-06', '2031-03-19', '2031-12-08', '2031-12-25'];
   await A.refrescar(['festivos']); await B.refrescar(['festivos']);
   await Promise.all(dias.map((d) => marcarFestivo(A, d, true, 'PRUEBA')).concat(marcarFestivo(B, dias[0], true, 'PRUEBA')));
@@ -387,6 +388,15 @@ await fase('Festivos: los dos marcan el mismo día a la vez, uno desmarca mientr
   comprobar(!esFestivo(X, dias[1]), 'el desmarcado ya no es festivo');
   // Lo que queda pasa a ser lo esperado (si los dos marcaron a la vez, puede estar dos veces).
   for (const f of X.lista('festivos').filter(deLaPrueba.festivos)) modelo.festivos.set(f.id, f);
+
+  await A.refrescar(['notas']); await B.refrescar(['notas']);
+  await Promise.all([guardarNota(A, '2031-12', 'PRUEBA de A\nsegunda línea'), guardarNota(B, '2031-12', 'PRUEBA de B'), guardarNota(B, '2031-11', 'PRUEBA noviembre')]);
+  await guardarNota(A, '2031-10', 'PRUEBA octubre'); await guardarNota(B, '2031-10', 'PRUEBA octubre, cambiada');
+  const Y = ordenador(); await Y.cargar();
+  const de = (m) => Y.lista('notas').filter((n) => n.fecha.startsWith(m));
+  comprobar(de('2031-12').length === 1 && ['PRUEBA de A\nsegunda línea', 'PRUEBA de B'].includes(notaDelMes(Y, '2031-12')), `diciembre: una sola nota, entera, de uno de los dos (${JSON.stringify(de('2031-12'))})`);
+  igual([notaDelMes(Y, '2031-11'), notaDelMes(Y, '2031-10'), de('2031-10').length], ['PRUEBA noviembre', 'PRUEBA octubre, cambiada', 1], 'noviembre y octubre');
+  for (const n of Y.lista('notas').filter(deLaPrueba.notas)) modelo.notas.set(n.id, n);
 });
 
 await fase('Un tercer ordenador abre la app: en la hoja está exactamente lo que se hizo', async () => {

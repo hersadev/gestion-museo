@@ -287,6 +287,12 @@ details ul { margin: 6px 0 0; padding-left: 20px; font-size: .875rem; max-height
 .sin-lista { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; }
 .sin-lista .nota { flex-basis: 100%; margin: 0; }
 .alta { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--borde); }
+.falta { color: var(--aviso); font-weight: 600; }
+.form .pista { grid-column: 1 / -1; margin: -4px 0 0; }
+td.quitar { white-space: nowrap; }
+.informe-talleres { margin-top: 18px; }
+.informe-talleres .datos { margin: 10px 0 12px; }
+.lista-avisos { margin: 10px 0 0; padding-left: 30px; }
 details.plegable { border: 1px solid var(--borde); border-radius: var(--radio); padding: 10px 14px; }
 details.plegable summary { cursor: pointer; font-weight: 600; }
 details.plegable[open] summary { margin-bottom: 8px; }
@@ -330,7 +336,7 @@ details.plegable .form { margin-top: 10px; }
   .apilable td:empty { display: none; }
   .apilable td.largo { grid-column: 1 / -1; }
   .apilable tr:has(td.quitar) { position: relative; }
-  .apilable tr:has(td.quitar) td:first-child { padding-right: 40px; }
+  .apilable tr:has(td.quitar) td:first-child { padding-right: 76px; }
   .apilable td.quitar { position: absolute; top: 6px; right: 6px; }
   .apilable td[data-etq]::before { content: attr(data-etq); display: block; font-size: .72rem; font-weight: 600; color: var(--tinta-2); text-transform: uppercase; letter-spacing: .03em; }
   .apilable tbody tr:last-child td { border: 0; }

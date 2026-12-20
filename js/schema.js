@@ -12,16 +12,17 @@ export const COLECCIONES = {
   reservas: {
     hoja: 'Reservas',
     // Los talleres son reservas con plazas: descripción, límite, si vienen acompañados y cómo se apuntan en Visitantes (vis*).
-    // publico: escolar / familiar (vacío en los talleres de antes: ver publicoDe en js/views/talleres.js).
+    // publico: escolar / familiar (vacío en los talleres de antes: ver publicoDe en js/talleres.js).
     campos: ['id', 'fecha', 'hora', 'tipo', 'actividad', 'centro', 'curso', 'localidad', 'contacto', 'email', 'telefono', 'previstos', 'reales', 'atendio', 'guia', 'idioma', 'estado', 'observaciones',
       'descripcion', 'plazas', 'acompanados', 'maxAcompanantes', 'visEdad', 'visConocido', 'visCategoria', 'visContacto', 'publico'],
     numericos: ['previstos', 'reales', 'plazas', 'maxAcompanantes'],
   },
   inscritos: {
     hoja: 'Inscritos',
-    // En los talleres: nombre = participante, acompanantes = nombres separados por «|», presentado = si / no.
-    campos: ['id', 'reservaId', 'nombre', 'ninos', 'adultos', 'contacto', 'asistentes', 'notas', 'acompanantes', 'procedencia', 'presentado'],
-    numericos: ['ninos', 'adultos', 'asistentes'],
+    // En los talleres: nombre = participante, acompanantes = nombres separados por «|», presentado = si / no,
+    // edad = años del participante, repite = si (ya había venido a algún taller) / no (primera vez).
+    campos: ['id', 'reservaId', 'nombre', 'ninos', 'adultos', 'contacto', 'asistentes', 'notas', 'acompanantes', 'procedencia', 'presentado', 'edad', 'repite'],
+    numericos: ['ninos', 'adultos', 'asistentes', 'edad'],
   },
   auditorio: {
     hoja: 'Auditorio',

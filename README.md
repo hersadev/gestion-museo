@@ -7,7 +7,7 @@ Aplicación web para llevar desde un mismo sitio lo que hasta ahora estaba en cu
 | **Visitantes** | `Datos Estadísticos` | Registro diario de visitantes con los mismos códigos (P/TLF/E, edades, R/V/T, VG/L/I…) y el espacio al que van (museo, exposición temporal, meteorito, auditorio, taller, o Info MUS / Info Expo Temporal para quien solo viene a preguntar; puede ser más de uno), con el desglose del día arriba. |
 | **Estadísticas** | las sumas a mano de cada mes | Todas las cifras del apartado 4 del informe mensual, el texto listo para pegar y la hoja del mes en Excel (o el año entero, con una hoja por mes). Además, los visitantes por espacio (y cuántos solo vinieron a preguntar) y las incidencias del mes. |
 | **Reservas** | `Reservas` | Visitas guiadas, talleres y actividades, con lista de inscritos y asistencia. |
-| **Talleres** | las listas de inscritos de `Reservas` | Talleres con plazas, acompañantes (talleres familiares) e inscripción; el día del taller se pasa lista y quienes vienen se apuntan solos en Visitantes. |
+| **Talleres** | las listas de inscritos de `Reservas` | Talleres con plazas, acompañantes (talleres familiares) e inscripción con la edad del participante y si ya había venido a algún taller (si alguien con el mismo nombre vino antes, lo avisa y propone «Repite»); el día del taller se pasa lista y quienes vienen se apuntan solos en Visitantes. Abajo, lo que pide el informe del mes (asistentes, edades, primera vez o repiten) y el texto de los talleres listo para pegar. |
 | **Auditorio** | `AUDITORIO` | Actos del auditorio con el nº de personas: se apuntan cuando ya se han hecho, con el número que nos pasan. |
 | **Planning** | `PLANNING MUDEM` | Turnos de mañana y tarde, y horas por persona. Los festivos (los días en rojo del Excel) salen en rojo y sus turnos y horas se cuentan aparte, para el plus por fiesta. Cada mes tiene sus notas (permisos, compensaciones, talleres…); al importar se traen las que hay escritas a la derecha del calendario. |
 | **Incidencias** | — | Incidencias de cada mes: día, quién la detectó, dónde, qué ha pasado, si se ha seguido el cumplimiento y si se ha hecho foto. |
@@ -35,7 +35,10 @@ Antes de guardar nada se muestra un resumen con los avisos de lo que no se ha po
 Una sola hoja de cálculo con una pestaña por sección (`Visitantes`, `Reservas`, `Inscritos`, `Auditorio`, `Equipo`, `Planning`, `Festivos`, `Notas`, `Espacios del mes`, `Incidencias`).
 En `Equipo` están los nombres del equipo y su color en el planning; se cambian desde **Ajustes → Equipo** (mientras esté
 vacía se usan los nombres de `js/config.js`).
-Los talleres son filas de `Reservas` (tipo `TALLER`, con plazas) y sus inscripciones están en `Inscritos`. Los registros
+Los talleres son filas de `Reservas` (tipo `TALLER`, con plazas) y sus inscripciones están en `Inscritos`, con la edad
+del participante en años (`edad`) y si ya había venido a algún taller (`repite`: `si` / `no`). Se piden en los talleres
+desde enero de 2027; en los de antes no son obligatorios ni salen avisos de que faltan, y su texto del informe es el de
+siempre. Los registros
 de `Visitantes` que crea un taller al pasar lista llevan en la columna `origen` el id de la inscripción.
 Cada fila es un registro y la primera fila son los nombres de las columnas. Se puede abrir y consultar en Drive
 con normalidad, y añadir columnas propias a la derecha (la app no las toca). No hay que cambiar el nombre de las
@@ -189,6 +192,7 @@ js/equipo.js        equipo y colores del planning
 js/schema.js        colecciones, campos y códigos
 js/geo.js           clasificación de la procedencia (Molina / Región / provincia / país)
 js/stats.js         cálculo de las estadísticas y texto del informe
+js/talleres.js      talleres: quién vino, si repite y texto de los talleres del mes para el informe
 js/excel.js         importación de las plantillas y exportación de la hoja mensual y del año
 js/store.js         almacén en memoria y modo local
 js/sheets.js        conexión con el script de la hoja y lectura/escritura en ella

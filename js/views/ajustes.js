@@ -1,9 +1,10 @@
-// Ajustes: conexión con Google Drive, importación de las plantillas Excel y copias de seguridad.
+// Ajustes: conexión con la hoja de Drive, importación de las plantillas Excel y copias de seguridad.
 import { COLECCIONES, MESES, claveMes, hoyISO, partes, num, fechaValida } from '../schema.js';
 import { leerConfig, guardarConfig, olvidarConfig, ERROR_CONFIG } from '../config.js';
 import { detectar, IMPORTADORES } from '../excel.js';
 import { h, cabecera, formulario, modal, toast, intentar, cargarXLSX, descargar, confirmar, fmt } from '../ui.js';
 import { espacioLocal } from '../store.js';
+import { ScriptHoja } from '../sheets.js';
 import { equipo, asegurarEquipo, siguienteColor, normNombre, claveNombre, colorValido, conColor, PALETA } from '../equipo.js';
 
 const NOMBRES = { visitantes: 'Datos estadísticos (visitantes)', reservas: 'Reservas', auditorio: 'Auditorio', planning: 'Planning' };
@@ -182,43 +183,36 @@ export function render(ctx) {
   const cfg = leerConfig();
   const google = ctx.modo === 'google';
 
-  // --- conexión ---
+  // --- conexión: la dirección del script de la hoja y su clave (ver servidor/mudem.gs y README.md) ---
   const f = formulario([
-    { k: 'clientId', etiqueta: 'ID de cliente de Google (OAuth)', ancho: 4, ayuda: '1234567890-abc….apps.googleusercontent.com' },
-    { k: 'spreadsheetId', etiqueta: 'ID o enlace de la hoja de cálculo', ancho: 4, ayuda: 'https://docs.google.com/spreadsheets/d/…' },
+    { k: 'script', etiqueta: 'Dirección del script de la hoja', ancho: 4, ayuda: 'https://script.google.com/macros/s/…/exec' },
+    { k: 'clave', etiqueta: 'Clave', tipo: 'password', ancho: 4, ayuda: 'En la hoja: menú MUDEM → Ver la clave de la app' },
   ], cfg);
-  const idDeEnlace = (v) => (v.match(/\/d\/([\w-]{20,})/) || [, v])[1].trim();
-  const guardar = () => {
-    const v = f.leer();
-    if (!guardarConfig({ clientId: v.clientId, spreadsheetId: idDeEnlace(v.spreadsheetId) })) return toast(ERROR_CONFIG, 'error');
-    location.reload();
-  };
-  const crearHoja = async () => {
-    const clientId = f.leer().clientId;
-    if (!clientId) return toast('Primero indica el ID de cliente de Google', 'error');
+  const esScript = (u) => /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/.test(u);
+  let probando = false;
+  const guardar = async () => {
+    if (probando) return;
+    const v = f.leer(), script = String(v.script).trim(), clave = String(v.clave).trim();
+    // Las dos vacías: vuelve al modo local.
+    if (!script && !clave) { if (!guardarConfig({ script: '', clave: '' })) return toast(ERROR_CONFIG, 'error'); return location.reload(); }
+    if (!esScript(script)) return toast('La dirección del script es la que da Google al implementarlo: empieza por https://script.google.com/ y termina en /exec', 'error');
+    if (!clave) return toast('Falta la clave: en la hoja, menú MUDEM → Ver la clave de la app', 'error');
+    probando = true;
     try {
-      const g = await ctx.conectarGoogle(clientId);
-      const id = await g.crearBaseDeDatos(`${cfg.nombre} · Base de datos`);
-      const guardada = guardarConfig({ clientId, spreadsheetId: id });
-      modal({
-        titulo: 'Hoja de cálculo creada', ancho: 560,
-        contenido: [h('p', {}, 'Se ha creado en tu Drive la hoja «', h('strong', {}, `${cfg.nombre} · Base de datos`), '». Compártela (como editoras) con el resto del equipo.'),
-          h('p', {}, 'Su ID es:'), h('pre', { class: 'codigo' }, id),
-          h('p', {}, 'Escríbelo en ', h('code', {}, 'js/config.js'), ' para que la app lo use en todos los ordenadores.'),
-          guardada ? null : h('p', { class: 'error' }, ERROR_CONFIG, ' Copia el ID antes de cerrar esta ventana.')],
-        acciones: [h('button', { class: 'btn primario', type: 'button', onclick: () => location.reload() }, 'Continuar')],
-      });
-    } catch (e) { toast(e.message, 'error'); }
+      // Antes de guardar, se comprueba que el script contesta y que la clave vale.
+      await new ScriptHoja(script, clave).api('', { params: { fields: 'properties.title' } });
+      if (!guardarConfig({ script, clave })) return toast(ERROR_CONFIG, 'error');
+      location.reload();
+    } catch (e) { toast(e.message, 'error'); } finally { probando = false; }
   };
   const conexion = h('section', { class: 'tarjeta' },
-    h('h2', {}, 'Conexión con Google Drive'),
+    h('h2', {}, 'Conexión con la hoja de Drive'),
     h('p', { class: google ? 'estado-ok' : 'aviso' }, google
-      ? ['Conectada a la hoja de cálculo ', h('a', { href: `https://docs.google.com/spreadsheets/d/${cfg.spreadsheetId}/edit`, target: '_blank', rel: 'noopener' }, almacen.adaptador.titulo || 'de Drive'), '. Todo el equipo ve los mismos datos.']
-      : 'Modo local: los datos se guardan solo en este navegador y nadie más los ve. Para compartirlos, conecta la app con una hoja de cálculo de Drive (pasos en README.md).'),
+      ? ['Conectada a la hoja de cálculo ', almacen.adaptador.enlace ? h('a', { href: almacen.adaptador.enlace, target: '_blank', rel: 'noopener' }, almacen.adaptador.titulo || 'de Drive') : almacen.adaptador.titulo || 'de Drive', '. Todo el equipo ve los mismos datos.']
+      : 'Modo local: los datos se guardan solo en este navegador y nadie más los ve. Para compartirlos, conecta la app con la hoja de Drive (pasos en README.md).'),
     f.el,
-    h('div', { class: 'acciones' },
-      h('button', { class: 'btn', type: 'button', onclick: crearHoja }, 'Crear una hoja de cálculo nueva'),
-      h('button', { class: 'btn primario', type: 'button', onclick: guardar }, 'Guardar y conectar')));
+    h('p', { class: 'nota' }, 'La dirección y la clave dan acceso a todos los datos: no las compartas fuera del equipo. Se guardan solo en este navegador.'),
+    h('div', { class: 'acciones' }, h('button', { class: 'btn primario', type: 'button', onclick: guardar }, 'Probar y guardar')));
 
   // --- importar ---
   const selector = h('input', { type: 'file', accept: '.xlsx,.xls', multiple: true, hidden: true, onchange: (e) => { if (e.target.files.length) importar(ctx, [...e.target.files]); e.target.value = ''; } });
@@ -266,7 +260,7 @@ export function render(ctx) {
       h('button', { class: 'btn', type: 'button', onclick: () => restaurar.click() }, 'Restaurar una copia…'),
       h('button', { class: 'btn primario', type: 'button', onclick: copia }, 'Descargar copia')));
 
-  // --- este navegador: cerrar sesión, espacio usado y borrar lo guardado aquí ---
+  // --- este navegador: espacio usado y borrar lo guardado aquí ---
   const espacio = h('p', { class: 'nota' });
   if (!google) espacioLocal().then((e) => {
     if (!e || !e.total) return;
@@ -277,7 +271,7 @@ export function render(ctx) {
   const totalLocal = Object.keys(COLECCIONES).reduce((s, c) => s + almacen.lista(c).length, 0);
   const olvidar = async () => {
     const texto = google
-      ? 'Se cerrará la sesión de Google y se borrará la configuración guardada en este navegador. Los datos de la hoja de Drive no se tocan.'
+      ? 'Se borrarán de este navegador la dirección del script, la clave y el resto de la configuración. Los datos de la hoja de Drive no se tocan.'
       : `Se borrarán los ${fmt(totalLocal)} registros guardados en este navegador y la configuración. No se pueden recuperar si no tienes una copia de seguridad.`;
     if (!await confirmar(`${texto} ¿Seguir?`, 'Borrar')) return;
     try { await ctx.olvidarNavegador(); } catch (e) { toast(`No se ha podido borrar: ${e.message}`, 'error'); }
@@ -285,12 +279,11 @@ export function render(ctx) {
   const navegador = h('section', { class: 'tarjeta' },
     h('h2', {}, 'Este navegador'),
     h('p', {}, google
-      ? 'Si usas un ordenador compartido, cierra la sesión al terminar: así nadie más puede abrir los datos desde aquí.'
+      ? 'En un ordenador que no sea del museo, olvida este navegador al terminar: así nadie más puede abrir los datos desde aquí.'
       : 'En modo local los datos solo están en este navegador. Descarga copias de seguridad de vez en cuando.'),
     google ? null : espacio,
     h('div', { class: 'acciones' },
-      h('button', { class: 'btn peligro', type: 'button', onclick: olvidar }, google ? 'Olvidar este navegador' : 'Borrar los datos de este navegador'),
-      google ? h('button', { class: 'btn primario', type: 'button', onclick: () => ctx.cerrarSesion() }, 'Cerrar sesión de Google') : null));
+      h('button', { class: 'btn peligro', type: 'button', onclick: olvidar }, google ? 'Olvidar este navegador' : 'Borrar los datos de este navegador')));
 
   return h('div', { class: 'vista estrecha' }, cabecera('Ajustes'), tarjetaEquipo(ctx), conexion, importacion, seguridad, navegador);
 }

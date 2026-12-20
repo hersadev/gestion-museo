@@ -13,8 +13,9 @@ Aplicación web para llevar desde un mismo sitio lo que hasta ahora estaba en cu
 | **Incidencias** | — | Incidencias de cada mes: día, quién la detectó, dónde, qué ha pasado, si se ha seguido el cumplimiento y si se ha hecho foto. |
 
 Es una web estática (HTML + JavaScript, sin servidor ni compilación), pensada para alojarse en GitHub Pages.
-Los datos **no** están en la web: se guardan en una hoja de cálculo de Google Drive a la que solo accede quien
-tenga permiso sobre ella.
+Los datos **no** están en la web: se guardan en una hoja de cálculo de Google Drive. La app llega a ella a través
+de un pequeño script pegado en la propia hoja ([servidor/mudem.gs](servidor/mudem.gs)), con una dirección y una
+clave que solo tiene el equipo.
 
 ## Probarla en este ordenador
 
@@ -68,27 +69,34 @@ reservas con lista de inscritos y los visitantes que apuntó un taller (si el Ex
 Las fechas y horas escritas a mano en la hoja se leen bien aunque Google las guarde como fecha. Los cambios se
 envían de uno en uno y en orden; si Google pide esperar, la app lo reintenta sola unos segundos después.
 
-## Conectarla con Google Drive (una sola vez)
+## Conectarla con la hoja de Drive (una sola vez)
 
-1. Entrar en <https://console.cloud.google.com> con la cuenta de Google del museo y crear un proyecto.
-2. **APIs y servicios → Biblioteca**: buscar *Google Sheets API* y pulsar **Habilitar**.
-3. **APIs y servicios → Pantalla de consentimiento de OAuth**: tipo *Externo* (o *Interno* si la cuenta es de
-   Google Workspace). En *Usuarios de prueba* añadir el correo de cada persona del equipo.
-   Con el tipo *Externo* en modo de prueba, la primera vez Google avisa de que la app no está verificada:
-   se pulsa *Continuar*.
-4. **APIs y servicios → Credenciales → Crear credenciales → ID de cliente de OAuth**, tipo *Aplicación web*.
-   En **Orígenes de JavaScript autorizados** añadir la dirección de la web (por ejemplo
-   `https://USUARIO.github.io`) y `http://localhost:8000` para las pruebas.
-5. Copiar el **ID de cliente** en `js/config.js` (`clientId`).
-6. Abrir la app, ir a **Ajustes**, pulsar **Crear una hoja de cálculo nueva** e iniciar sesión.
-   La hoja aparece en Drive: compartirla como *Editor* con el resto del equipo.
-7. Copiar el ID que muestra la app en `js/config.js` (`spreadsheetId`) y volver a publicar.
-8. En **Ajustes → Importar las plantillas Excel**, cargar los Excel para traer los datos del año.
+Se hace con la cuenta de Google del museo, la que será dueña de la hoja. No hace falta Google Cloud.
 
-El ID de cliente y el ID de la hoja no son secretos: sin permiso sobre la hoja en Drive no se puede leer nada.
+1. En Drive, crear una hoja de cálculo en blanco (por ejemplo «MUDEM · Base de datos»). La app crea sola sus
+   pestañas la primera vez.
+2. En la hoja: **Extensiones → Apps Script**. Borrar lo que haya, pegar todo el contenido de
+   [servidor/mudem.gs](servidor/mudem.gs) y guardar (icono del disquete).
+3. **Implementar → Nueva implementación**. En el engranaje, tipo **Aplicación web**. *Ejecutar como*: **Yo**;
+   *Quién tiene acceso*: **Cualquier usuario**. Pulsar **Implementar** y dar los permisos que pide Google (con una
+   cuenta normal avisa de que la aplicación no está verificada: *Configuración avanzada → Ir a … (no seguro)*; es
+   el script que se acaba de pegar). Copiar la **URL de la aplicación web**, la que termina en `/exec`.
+4. Volver a la hoja y recargarla: aparece el menú **MUDEM**. **MUDEM → Ver la clave de la app** y copiarla.
+5. En la app, **Ajustes → Conexión con la hoja de Drive**: pegar la dirección y la clave y pulsar
+   **Probar y guardar**. Se hace una vez en cada navegador.
+6. En **Ajustes → Importar las plantillas Excel**, cargar los Excel para traer los datos del año.
 
-Limitación de Google para webs sin servidor: el permiso dura una hora. La app intenta renovarlo sola; si el
-navegador no lo permite aparece el aviso «La sesión de Google ha caducado» con un botón **Reconectar**.
+Nadie tiene que iniciar sesión con Google en la app y la conexión no caduca: el script hace cada lectura y cada
+cambio en nombre del dueño de la hoja, solo sobre esa hoja y solo con las operaciones que usa la app.
+
+**La dirección y la clave dan acceso a todos los datos**, también los personales de las inscripciones: no se
+escriben en `js/config.js` (el repositorio es público) ni se mandan fuera del equipo. Si alguna vez se escapan,
+**MUDEM → Cambiar la clave…** hace una nueva: la anterior deja de valer y hay que escribir la nueva en Ajustes en
+cada navegador. Para ver o editar la hoja en Drive, se comparte como siempre; para usar la app no hace falta.
+
+Si algún día cambia [servidor/mudem.gs](servidor/mudem.gs): pegarlo de nuevo, guardar y **Implementar →
+Gestionar implementaciones → editar (lápiz) → Versión: Nueva versión → Implementar**. Así la dirección sigue
+siendo la misma. (Una *Nueva implementación* daría otra dirección.)
 
 ## Varios ordenadores a la vez
 
@@ -110,9 +118,8 @@ Para que dos personas trabajando a la vez no se estropeen nada:
   lo que haya apuntado el otro ordenador. En Planning, si los dos guardan el mismo día, se queda lo del último
   (y si guardan exactamente a la vez, lo de uno de los dos, entero: nunca los turnos de los dos mezclados).
 
-En un ordenador compartido, al terminar: **Ajustes → Este navegador → Cerrar sesión de Google** (retira también el
-permiso). **Olvidar este navegador** borra además la configuración y lo que hubiera del modo local; la hoja de
-Drive no se toca.
+En un ordenador que no sea del museo, al terminar: **Ajustes → Este navegador → Olvidar este navegador** borra la
+dirección del script, la clave y lo que hubiera del modo local; la hoja de Drive no se toca.
 
 ## Copias de seguridad
 
@@ -133,7 +140,8 @@ visitantes. Están en `.gitignore` para que no se suban; no hay que quitarlas de
 
 Las acciones del workflow van fijadas por commit; Dependabot ([.github/dependabot.yml](.github/dependabot.yml))
 propone cada mes las versiones nuevas. `index.html` lleva una política de seguridad (CSP): solo se cargan scripts
-y estilos de la propia web y del inicio de sesión de Google, y los datos solo van a la API de Sheets. Si algún día
+y estilos de la propia web, y los datos solo van al script de la hoja (`script.google.com`, que contesta desde
+`script.googleusercontent.com`). Si algún día
 se añade otro servicio, hay que añadirlo allí.
 
 ## Estructura
@@ -141,18 +149,19 @@ se añade otro servicio, hay que añadirlo allí.
 ```
 index.html          página única
 css/app.css         estilos (claro y oscuro)
-js/config.js        IDs de Google y nombres iniciales del equipo
+js/config.js        nombre y nombres iniciales del equipo (la conexión va en Ajustes)
 js/equipo.js        equipo y colores del planning
 js/schema.js        colecciones, campos y códigos
 js/geo.js           clasificación de la procedencia (Molina / Región / provincia / país)
 js/stats.js         cálculo de las estadísticas y texto del informe
 js/excel.js         importación de las plantillas y exportación de la hoja mensual y del año
 js/store.js         almacén en memoria y modo local
-js/sheets.js        inicio de sesión de Google y lectura/escritura en la hoja de Drive
+js/sheets.js        conexión con el script de la hoja y lectura/escritura en ella
 js/vistas.js        pestañas de solo lectura de la hoja de Drive (una fórmula cada una)
 js/views/           una pantalla por archivo
 vendor/             SheetJS (lectura y escritura de Excel)
 tests/              comprobaciones
+servidor/mudem.gs   script que se pega en la hoja (Apps Script): hace de puente con la API de Sheets
 ```
 
 ## Pruebas
@@ -160,6 +169,7 @@ tests/              comprobaciones
 ```sh
 node tests/verificar.mjs      # importa las plantillas reales y compara abril con el informe enviado
 node tests/sheets.mjs         # lectura/escritura en Sheets contra una imitación de la API
+node tests/script.mjs         # el script de la hoja: la clave, las operaciones permitidas y sus respuestas
 node tests/dos-ordenadores.mjs  # dos ordenadores a la vez contra la misma hoja (cambios cruzados, carreras)
 node tests/vistas.mjs         # pestañas de lectura: se crean, leen las columnas correctas y no estorban
 node tests/estadisticas.mjs   # espacios (también los de información) e incidencias en Estadísticas
@@ -167,20 +177,17 @@ node tests/excel-anio.mjs     # Excel del año: una hoja por mes, igual que la d
 node tests/ano-completo.mjs   # un año entero con dos ordenadores a la vez: todo lo apuntado, cruzado y comprobado
 ```
 
-`verificar.mjs` necesita la carpeta `Pantillas/`. La conexión real con Google no se puede probar sin un ID de
-cliente: `sheets.mjs`, `dos-ordenadores.mjs` y `vistas.mjs` comprueban la lógica contra [tests/hoja-falsa.mjs](tests/hoja-falsa.mjs),
-no el servicio de Google. La hoja falsa no calcula fórmulas: cómo se ven las pestañas de lectura solo se puede
-comprobar en una hoja de Google de verdad.
+`verificar.mjs` necesita la carpeta `Pantillas/`. `sheets.mjs`, `dos-ordenadores.mjs`, `vistas.mjs` y
+`ano-completo.mjs` hablan con el script de verdad ([servidor/mudem.gs](servidor/mudem.gs), con lo de Apps Script
+imitado), y este con una imitación de la API de Sheets ([tests/hoja-falsa.mjs](tests/hoja-falsa.mjs)), no con
+Google. La hoja falsa no calcula fórmulas: cómo se ven las pestañas de lectura solo se puede comprobar en una hoja
+de Google de verdad.
 
-`ano-completo.mjs` también se puede lanzar contra una hoja de Google de verdad (mejor una de pruebas): así se
-comprueba además lo que enseñan las pestañas de lectura. Hace falta un permiso de una hora: en
-<https://developers.google.com/oauthplayground> se pone el alcance `https://www.googleapis.com/auth/spreadsheets`,
-**Authorize APIs** y **Exchange authorization code for tokens**, y se copia el *Access token*. Luego:
+`ano-completo.mjs` también se puede lanzar contra una hoja de Google de verdad (mejor una de pruebas, con su propio
+script): así se comprueba además lo que enseñan las pestañas de lectura.
 
 ```sh
-HOJA=<id de la hoja> TOKEN=<ya29…> node tests/ano-completo.mjs            # unos 8 minutos
-HOJA=<id de la hoja> TOKEN=<ya29…> node tests/ano-completo.mjs --vistas   # solo las pestañas de lectura
-HOJA=<id de la hoja> TOKEN=<ya29…> node tests/ano-completo.mjs --limpiar  # quita lo que creó la prueba
+SCRIPT=<…/exec> CLAVE=<clave> node tests/ano-completo.mjs            # unos 10 minutos
+SCRIPT=<…/exec> CLAVE=<clave> node tests/ano-completo.mjs --vistas   # solo las pestañas de lectura
+SCRIPT=<…/exec> CLAVE=<clave> node tests/ano-completo.mjs --limpiar  # quita lo que creó la prueba
 ```
-
-Al terminar, en <https://myaccount.google.com/permissions> se quita el acceso de «OAuth 2.0 Playground».

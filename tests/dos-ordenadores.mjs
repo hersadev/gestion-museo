@@ -4,17 +4,16 @@
 // mientras el otro hace la suya.
 // Uso: node tests/dos-ordenadores.mjs
 import assert from 'node:assert/strict';
-import { hojaFalsa, conSesion } from './hoja-falsa.mjs';
-import { Google, AdaptadorSheets } from '../js/sheets.js';
+import { hojaFalsa, conexion } from './hoja-falsa.mjs';
+import { ScriptHoja, AdaptadorSheets } from '../js/sheets.js';
 import { Almacen } from '../js/store.js';
 import * as planning from '../js/views/planning.js';
 import { sincronizar } from '../js/views/talleres.js';
 import { asegurarEquipo } from '../js/equipo.js';
 
-Google.espera = 1;
-conSesion();
+ScriptHoja.espera = 1;
 
-const ordenador = () => new Almacen(new AdaptadorSheets(new Google('cliente'), 'ID'));
+const ordenador = () => new Almacen(new AdaptadorSheets(conexion()));
 const vis = (n, extra = {}) => ({ fecha: '2026-11-14', turno: 'M', hora: '10:00', contacto: 'P', visitantes: n, edad: 'D', procedencia: 'MOLINA', tipo: 'R', categoria: 'L', conocido: 'Y', ...extra });
 // Lo que hay de verdad en la hoja, leído por un tercer ordenador recién abierto.
 const enLaHoja = async (col) => { const c = ordenador(); await c.cargar(); return c.lista(col); };

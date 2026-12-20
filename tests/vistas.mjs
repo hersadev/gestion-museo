@@ -3,15 +3,14 @@
 // La hoja falsa no calcula fórmulas: lo que salga en pantalla solo se puede ver en una hoja de Google de verdad.
 // Uso: node tests/vistas.mjs
 import assert from 'node:assert/strict';
-import { hojaFalsa, conSesion } from './hoja-falsa.mjs';
-import { Google, AdaptadorSheets } from '../js/sheets.js';
+import { hojaFalsa, conexion, respuestaScript } from './hoja-falsa.mjs';
+import { ScriptHoja, AdaptadorSheets } from '../js/sheets.js';
 import { Almacen } from '../js/store.js';
 import { VISTAS, formulaVista, paraLaHoja, usaPuntoYComa, FUNCIONES } from '../js/vistas.js';
 import { COLECCIONES } from '../js/schema.js';
 
-Google.espera = 1;
-conSesion();
-const ordenador = () => new Almacen(new AdaptadorSheets(new Google('cliente'), 'ID'));
+ScriptHoja.espera = 1;
+const ordenador = () => new Almacen(new AdaptadorSheets(conexion()));
 const NOMBRES = VISTAS.map((v) => v.hoja);
 
 // Paréntesis y comillas cuadrados, sin «;» de fuera de un texto (se escriben con comas: paraLaHoja las cambia si la
@@ -84,7 +83,7 @@ function revisar(f, quien) {
 {
   const f = hojaFalsa(); globalThis.fetch = f.fetch;
   const real = f.fetch;
-  globalThis.fetch = async (url, op = {}) => (op.body?.includes('Visitantes por mes') ? { ok: false, status: 400, json: async () => ({ error: { message: 'ya existe' } }) } : real(url, op));
+  globalThis.fetch = async (url, op = {}) => (op.body?.includes('Visitantes por mes') ? respuestaScript(400, { error: { message: 'ya existe' } }) : real(url, op));
   const aviso = console.warn; let avisos = 0; console.warn = () => { avisos++; };
   const a = ordenador();
   await a.cargar({ vistas: true });

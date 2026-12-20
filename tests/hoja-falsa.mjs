@@ -1,11 +1,50 @@
 // Imitación en memoria de la API de Google Sheets (solo lo que usa js/sheets.js). La comparten todos los
 // «ordenadores» de una prueba, como la hoja de Drive real.
+// Delante va el script de la hoja de verdad (servidor/mudem.gs), con lo de Apps Script imitado: la app le habla como
+// a la dirección /exec y él llama a la API, así que la prueba pasa también por su comprobación de la clave y de las
+// operaciones permitidas.
 //   const falsa = hojaFalsa({ Auditorio: [['id', …], …] }); globalThis.fetch = falsa.fetch;
+//   new AdaptadorSheets(conexion())        (la dirección y la clave del script imitado)
 //   const p = falsa.retener((metodo, ruta, cuerpo) => …); await p.llegada; … ; p.soltar();
 //   hojaFalsa({}, { locale: 'es_ES' }): como Google en una hoja en español, una fórmula con comas entre los argumentos
 //   da «#ERROR!» y una regla de formato condicional con comas se rechaza (400).
 // retener() deja en espera la primera petición que cumpla la condición, para forzar que dos ordenadores se crucen.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { ScriptHoja } from '../js/sheets.js';
+
+export const URL_SCRIPT = 'https://script.google.com/macros/s/prueba/exec', CLAVE = 'clave';
+export const conexion = (clave = CLAVE) => new ScriptHoja(URL_SCRIPT, clave);
+const CODIGO = readFileSync(new URL('../servidor/mudem.gs', import.meta.url), 'utf8');
+
+// Lo que contesta el script por fetch: siempre 200, con el status y el cuerpo de Google dentro.
+export const respuestaScript = (status, cuerpo = {}) => ({ ok: true, status: 200, json: async () => ({ status, cuerpo }) });
+
+// El script en un contexto con lo de Apps Script que usa. responder(url, metodo, cuerpo) hace de la API de Sheets.
+export function script(responder, { clave = CLAVE } = {}) {
+  const propiedades = new Map(clave ? [['CLAVE', clave]] : []);
+  const ctx = vm.createContext({
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => propiedades.get(k) ?? null, setProperty: (k, v) => propiedades.set(k, v) }) },
+    ScriptApp: { getOAuthToken: () => 'tok' },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'ID' }) },
+    Utilities: { getUuid: () => crypto.randomUUID() },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (texto) => ({ texto, setMimeType() { return this; } }) },
+    UrlFetchApp: { fetch(url, op) {
+      assert.equal(op.headers.Authorization, 'Bearer tok');
+      assert.ok(url.startsWith('https://sheets.googleapis.com/v4/spreadsheets/ID'), url);
+      const r = responder(url, op.method.toUpperCase(), op.payload ? JSON.parse(op.payload) : null);
+      return { getResponseCode: () => r.status, getContentText: () => JSON.stringify(r.datos) };
+    } },
+  });
+  vm.runInContext(CODIGO, ctx, { filename: 'mudem.gs' });
+  return {
+    propiedades,
+    // Lo que contestaría la dirección /exec a un POST con este texto.
+    post: (texto) => JSON.parse(ctx.doPost({ postData: { contents: texto } }).texto),
+    get: () => JSON.parse(ctx.doGet().texto),
+  };
+}
 
 const indiceColumna = (letras) => [...letras].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
 const vacia = (v) => v === '' || v == null;
@@ -31,7 +70,7 @@ export function hojaFalsa(inicial = {}, { locale = 'en_US' } = {}) {
   const porId = (id) => [...hojas.values()].find((h) => h.id === id);
 
   function responder(u, ruta, metodo, cuerpo) {
-    const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    const ok = (datos) => ({ status: 200, datos });
     if (ruta === '' && metodo === 'GET') return ok({ properties: { title: 'BD', locale }, sheets: [...hojas].map(([title, h]) => ({ properties: { sheetId: h.id, title }, ...(h.formato?.includes('addProtectedRange') ? { protectedRanges: [{ protectedRangeId: h.id }] } : {}) })) });
     // Como Google: si una petición del lote falla, no se aplica ninguna.
     const copia = ruta === ':batchUpdate' ? structuredClone([...hojas]) : null;
@@ -75,7 +114,7 @@ export function hojaFalsa(inicial = {}, { locale = 'en_US' } = {}) {
     } catch (e) {
       if (!e.status) throw e;
       hojas.clear(); for (const [k, v] of copia) hojas.set(k, v);
-      return { ok: false, status: e.status, json: async () => ({ error: { message: e.message } }) };
+      return { status: e.status, datos: { error: { message: e.message } } };
     }
     if (ruta === '/values:batchGet') return ok({ valueRanges: u.searchParams.getAll('ranges').map((r) => ({ values: recortarTodo(parseRango(encodeURIComponent(r)).hoja.filas) })) });
     if (ruta === '/values:batchUpdate') { for (const d of cuerpo.data) { const r = parseRango(encodeURIComponent(d.range)); escribir(r.hoja, r.fila, r.col, d.values); } return ok({}); }
@@ -94,20 +133,26 @@ export function hojaFalsa(inicial = {}, { locale = 'en_US' } = {}) {
     throw new Error('ruta no imitada: ' + ruta);
   }
 
+  const gs = script((url, metodo, cuerpo) => { const u = new URL(url); return responder(u, u.pathname.replace(/^\/v4\/spreadsheets\/ID/, ''), metodo, cuerpo); });
+
+  // La dirección /exec del script: la app manda { clave, ruta, metodo, params, cuerpo } en texto plano.
   async function fetch(url, op = {}) {
-    const u = new URL(url), ruta = u.pathname.replace(/^\/v4\/spreadsheets\/[^/:]+/, ''), cuerpo = op.body ? JSON.parse(op.body) : null, metodo = op.method || 'GET';
+    assert.equal(url, URL_SCRIPT);
+    assert.equal(op.method, 'POST');
+    assert.match(op.headers['Content-Type'], /^text\/plain/, 'en texto plano, para que no haya consulta previa de CORS');
+    const p = JSON.parse(op.body), metodo = p.metodo || 'GET', ruta = p.ruta, cuerpo = p.cuerpo ?? null;
     peticiones.push(`${metodo} ${ruta}`);
-    assert.equal(op.headers.Authorization, 'Bearer tok');
+    const contestar = () => { const r = gs.post(op.body); return { ok: true, status: 200, json: async () => r }; };
     const e = esperas.find((x) => !x.usada && x.cuando(metodo, ruta, cuerpo));
     if (e) {
       e.usada = true;
       // leerAntes: la respuesta es la de la hoja tal como estaba al llegar la petición, aunque se entregue más tarde.
-      const r = e.leerAntes ? responder(u, ruta, metodo, cuerpo) : null;
+      const r = e.leerAntes ? contestar() : null;
       e.llego(); await e.puerta;
       if (r) return r;
     }
     // Google contesta cuando la petición ya está aplicada: lo que llega después ve el resultado.
-    return responder(u, ruta, metodo, cuerpo);
+    return contestar();
   }
 
   function retener(cuando, { leerAntes = false } = {}) {
@@ -121,7 +166,3 @@ export function hojaFalsa(inicial = {}, { locale = 'en_US' } = {}) {
   return { hojas, peticiones, fetch, retener, filas: (titulo) => hojas.get(titulo).filas };
 }
 
-// Un token válido para que el adaptador crea que hay sesión.
-export function conSesion() {
-  globalThis.sessionStorage = { getItem: () => JSON.stringify({ valor: 'tok', caduca: Date.now() + 3.6e6 }), setItem() {}, removeItem() {} };
-}

@@ -1,8 +1,8 @@
-// Arranque de la aplicación: modo (local o Google), navegación y marco común.
+// Arranque de la aplicación: modo (local o con la hoja de Drive), navegación y marco común.
 import { leerConfig, guardarConfig, olvidarConfig, ERROR_CONFIG } from './config.js';
 import { hoyISO, partes } from './schema.js';
 import { Almacen, AdaptadorLocal } from './store.js';
-import { Google, AdaptadorSheets } from './sheets.js';
+import { ScriptHoja, AdaptadorSheets } from './sheets.js';
 import { h, toast, modal } from './ui.js';
 import * as inicio from './views/inicio.js';
 import * as visitantes from './views/visitantes.js';
@@ -22,7 +22,7 @@ const VISTAS = [
 const cfg = leerConfig();
 const hoy = partes(hoyISO());
 const raiz = document.getElementById('app');
-let google = null, principal = null, indicador = null, aviso = null;
+let principal = null, indicador = null;
 
 const ctx = {
   cfg, almacen: null, modo: 'local',
@@ -30,14 +30,9 @@ const ctx = {
   ir: (ruta) => { if (location.hash === `#${ruta}`) redibujar(); else location.hash = ruta; },
   redibujar: () => redibujar(),
   mostrarTexto: (titulo, texto) => modal({ titulo, ancho: 720, contenido: h('textarea', { class: 'texto-largo', readonly: true, rows: 22 }, texto) }),
-  // Inicia sesión con un ID de cliente (se usa desde Ajustes antes de que exista la hoja de cálculo).
-  conectarGoogle: async (clientId) => { const g = new Google(clientId); await g.iniciarSesion(); return g; },
-  // Cierra la sesión de Google en este navegador y retira el permiso.
-  cerrarSesion: async () => { await google?.revocar(); location.reload(); },
-  // Deja este navegador como recién estrenado: sin sesión, sin datos del modo local y sin configuración guardada.
-  // La hoja de Drive no se toca.
+  // Deja este navegador como recién estrenado: sin la dirección del script ni la clave, sin datos del modo local y
+  // sin configuración guardada. La hoja de Drive no se toca.
   olvidarNavegador: async () => {
-    await google?.revocar();
     const local = ctx.almacen?.adaptador instanceof AdaptadorLocal ? ctx.almacen.adaptador : new AdaptadorLocal();
     await local.borrarTodo();
     olvidarConfig();
@@ -106,59 +101,39 @@ async function recargar(avisar, silencioso = false) {
   if (releyendo) return;
   releyendo = true;
   try { await ctx.almacen.cargar(); if (avisar) toast('Datos actualizados'); }
-  catch (e) { if (e.name === 'SesionCaducada') sesionCaducada(); else if (silencioso) console.warn(e); else toast(e.message, 'error'); }
+  catch (e) { if (silencioso) console.warn(e); else toast(e.message, 'error'); }
   finally { releyendo = false; }
 }
 
 // Lo que apunta el otro ordenador sale solo: se relee la hoja cada minuto y al volver a la pestaña, siempre que no
 // se esté haciendo nada (ninguna ventana abierta, nada pendiente de guardar y nadie escribiendo en un campo).
 const CADA = 60_000;
-const libre = () => ctx.modo === 'google' && principal && google.haySesion() && document.visibilityState === 'visible'
+const libre = () => ctx.modo === 'google' && principal && document.visibilityState === 'visible'
   && !document.querySelector('dialog[open]') && !ctx.almacen.pendientes && !document.activeElement?.matches?.('input, textarea, select');
-
-function sesionCaducada() {
-  if (!aviso || aviso.firstChild) return;
-  aviso.append(h('div', { class: 'barra-aviso', role: 'alert' }, 'La sesión de Google ha caducado. ',
-    h('button', { class: 'btn pequeno', type: 'button', onclick: async () => {
-      try { await google.iniciarSesion(); aviso.replaceChildren(); await recargar(false); } catch (e) { toast(e.message, 'error'); }
-    } }, 'Reconectar')));
-}
 
 function marco() {
   principal = h('main', { id: 'principal' });
   indicador = h('div', { class: 'indicador' });
-  aviso = h('div', {});
   raiz.replaceChildren(
     h('header', { class: 'superior' },
       h('div', { class: 'superior-dentro' },
         h('a', { class: 'marca', href: '#inicio' }, cfg.nombre, h('small', {}, 'Gestión del museo')),
         h('nav', { class: 'nav', 'aria-label': 'Secciones' }, VISTAS.map(([k, t]) => h('a', { href: `#${k}` }, t))),
         indicador)),
-    h('div', { class: 'contenido' }, aviso, principal));
+    h('div', { class: 'contenido' }, principal));
   pintarIndicador();
   redibujar();
 }
 
-// Pantalla a página completa (conectar, cargando, error).
+// Pantalla a página completa (cargando, error).
 function pantalla(...hijos) { principal = null; raiz.replaceChildren(h('div', { class: 'pantalla' }, h('div', { class: 'tarjeta' }, hijos))); }
 
-const usarModoLocal = () => h('button', { class: 'btn', type: 'button', onclick: () => { if (!guardarConfig({ clientId: '', spreadsheetId: '' })) return toast(ERROR_CONFIG, 'error'); location.reload(); } }, 'Cambiar la configuración');
-
-function pantallaConectar(error) {
-  pantalla(h('h1', {}, cfg.nombre), h('p', {}, 'Inicia sesión con tu cuenta de Google para abrir los datos del museo.'),
-    error ? h('p', { class: 'error', role: 'alert' }, error) : null,
-    h('div', { class: 'acciones' }, usarModoLocal(),
-      h('button', { class: 'btn primario', type: 'button', onclick: async () => {
-        try { await google.iniciarSesion(); } catch (e) { return pantallaConectar(e.message); }
-        cargar();
-      } }, 'Conectar con Google')));
-}
+const usarModoLocal = () => h('button', { class: 'btn', type: 'button', onclick: () => { if (!guardarConfig({ script: '', clave: '' })) return toast(ERROR_CONFIG, 'error'); location.reload(); } }, 'Cambiar la configuración');
 
 async function cargar() {
   pantalla(h('p', { class: 'cargando' }, 'Cargando datos…'));
   try { await ctx.almacen.cargar({ limpiar: true, vistas: true }); }
   catch (e) {
-    if (e.name === 'SesionCaducada') return pantallaConectar();
     console.error(e);
     return pantalla(h('h1', {}, 'No se han podido cargar los datos'), h('p', { class: 'error' }, e.message),
       h('div', { class: 'acciones' }, usarModoLocal(), h('button', { class: 'btn primario', type: 'button', onclick: cargar }, 'Reintentar')));
@@ -167,23 +142,18 @@ async function cargar() {
 }
 
 function arrancar() {
-  if (cfg.clientId && cfg.spreadsheetId) {
+  if (cfg.script && cfg.clave) {
     ctx.modo = 'google';
-    google = new Google(cfg.clientId);
-    google.alCaducar = sesionCaducada;
-    ctx.almacen = new Almacen(new AdaptadorSheets(google, cfg.spreadsheetId));
+    ctx.almacen = new Almacen(new AdaptadorSheets(new ScriptHoja(cfg.script, cfg.clave)));
   } else {
     ctx.almacen = new Almacen(new AdaptadorLocal());
   }
   ctx.almacen.alCambiar((tipo) => { pintarIndicador(); if (tipo === 'datos') programarRedibujo(); });
   window.addEventListener('hashchange', redibujar);
-  document.addEventListener('sesion-caducada', sesionCaducada);
   if (ctx.modo === 'google') {
     setInterval(() => { if (libre() && Date.now() - ctx.almacen.cargadoEn >= CADA - 1000) recargar(false, true); }, CADA / 4);
     document.addEventListener('visibilitychange', () => { if (libre() && Date.now() - ctx.almacen.cargadoEn > 15_000) recargar(false, true); });
   }
-  if (ctx.modo === 'google' && !google.haySesion()) return pantallaConectar();
-  google?.reanudar();
   cargar();
 }
 

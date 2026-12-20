@@ -1,5 +1,5 @@
-// Conexión con Google: inicio de sesión (Google Identity Services) y adaptador que usa una hoja de cálculo
-// de Drive como base de datos. Cada colección es una pestaña; la fila 1 son los nombres de campo.
+// Conexión con la hoja de Drive (a través de su script) y adaptador que la usa como base de datos. Cada colección es
+// una pestaña; la fila 1 son los nombres de campo.
 //
 // Varios ordenadores pueden tener la app abierta a la vez contra la misma hoja. La API de Sheets no tiene
 // transacciones: para cambiar o borrar una fila hay que leer primero en qué número de fila está. Si mientras
@@ -16,102 +16,44 @@ import { BORRADO, letra, VISTAS, formulaVista, propiedadesVista, formatoVista, u
 
 export { BORRADO };
 
-const API = 'https://sheets.googleapis.com/v4/spreadsheets';
-const ALCANCE = 'https://www.googleapis.com/auth/spreadsheets';
-const CLAVE_TOKEN = 'mudem.token';
+// La conexión con la hoja pasa por el script de la hoja (servidor/mudem.gs), publicado como aplicación web: recibe
+// cada petición de la API de Sheets con la clave y la hace en nombre del dueño de la hoja. Así nadie inicia sesión con
+// Google en la app y no caduca. La dirección del script y la clave se guardan en cada navegador (Ajustes).
 
-export class SesionCaducada extends Error {
-  constructor() { super('La sesión de Google ha caducado'); this.name = 'SesionCaducada'; }
+export class ClaveIncorrecta extends Error {
+  constructor(m = 'La clave no coincide con la del script de la hoja: revísala en Ajustes.') { super(m); this.name = 'ClaveIncorrecta'; }
 }
 
-export class Google {
+export class ScriptHoja {
   static espera = 1000; // ms antes del primer reintento
-  constructor(clientId) { this.clientId = clientId; this.cliente = null; this.temporizador = null; this.alCaducar = () => {}; }
+  constructor(url, clave) { this.url = url; this.clave = clave; }
 
-  #token() {
-    try {
-      const t = JSON.parse(sessionStorage.getItem(CLAVE_TOKEN) || 'null');
-      return t && t.caduca > Date.now() + 10_000 ? t : null;
-    } catch { return null; }
-  }
-  haySesion() { return !!this.#token(); }
-  cerrarSesion() { sessionStorage.removeItem(CLAVE_TOKEN); clearTimeout(this.temporizador); }
-  // Cierra la sesión y retira el permiso que se dio a la app (la próxima vez Google lo vuelve a pedir).
-  async revocar() {
-    const t = this.#token();
-    this.cerrarSesion();
-    if (!t) return;
-    try { await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `token=${encodeURIComponent(t.valor)}` }); } catch { /* sin conexión: el permiso caduca solo en una hora */ }
-  }
-
-  async #preparar() {
-    if (this.cliente) return;
-    if (!window.google?.accounts?.oauth2) {
-      await new Promise((ok, mal) => {
-        const s = document.createElement('script');
-        s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-        s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el inicio de sesión de Google (¿sin conexión?)'));
-        document.head.append(s);
-      });
-    }
-    this.cliente = window.google.accounts.oauth2.initTokenClient({ client_id: this.clientId, scope: ALCANCE, callback: () => {} });
-  }
-
-  // Abre (si hace falta) la ventana de Google. Debe llamarse desde un clic para que el navegador no la bloquee.
-  async iniciarSesion() {
-    await this.#preparar();
-    const r = await new Promise((ok, mal) => {
-      this.cliente.callback = (resp) => (resp.error ? mal(new Error(resp.error_description || resp.error)) : ok(resp));
-      this.cliente.error_callback = (e) => mal(new Error(e.type === 'popup_closed' ? 'Se cerró la ventana de Google sin iniciar sesión' : e.type === 'popup_failed_to_open' ? 'El navegador bloqueó la ventana de Google' : e.message || e.type));
-      this.cliente.requestAccessToken({ prompt: '' });
-    });
-    const caduca = Date.now() + (Number(r.expires_in) || 3600) * 1000;
-    sessionStorage.setItem(CLAVE_TOKEN, JSON.stringify({ valor: r.access_token, caduca }));
-    this.#programarRenovacion(caduca);
-  }
-
-  // Los permisos de Google duran una hora. Poco antes se intenta renovar sin molestar;
-  // si el navegador no lo permite, se avisa para que el usuario pulse «Reconectar».
-  #programarRenovacion(caduca) {
-    clearTimeout(this.temporizador);
-    this.temporizador = setTimeout(() => this.iniciarSesion().catch(() => this.alCaducar()), Math.max(caduca - Date.now() - 5 * 60_000, 30_000));
-  }
-  reanudar() { const t = this.#token(); if (t) this.#programarRenovacion(t.caduca); }
-
+  // Una petición a la API de Sheets (ruta dentro de la hoja: '', '/values:batchGet'…), a través del script.
   // Si Google dice «demasiadas peticiones» o «no disponible», espera un poco y lo vuelve a intentar (1 s, 2 s, 4 s).
   async api(ruta, { metodo = 'GET', cuerpo, params } = {}, intento = 0) {
-    const t = this.#token();
-    if (!t) throw new SesionCaducada();
-    const url = new URL(API + ruta);
-    for (const [k, v] of Object.entries(params || {})) for (const x of [].concat(v)) url.searchParams.append(k, x);
     let resp;
     try {
-      resp = await fetch(url, { method: metodo, headers: { Authorization: `Bearer ${t.valor}`, ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
-    } catch { throw new Error('Sin conexión con Google. Comprueba Internet y vuelve a intentarlo.'); }
-    if ((resp.status === 429 || resp.status === 503) && intento < 3) {
-      await new Promise((ok) => setTimeout(ok, Google.espera * 2 ** intento));
+      resp = await fetch(this.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ clave: this.clave, ruta, metodo, params, cuerpo }) });
+    } catch { throw new Error('No se puede conectar con el script de la hoja. Comprueba Internet; si sigue igual, revisa su dirección en Ajustes.'); }
+    let status = resp.status, json = await resp.json().catch(() => null);
+    // El script contesta siempre 200 con { status, cuerpo }: los de Google.
+    if (resp.ok) {
+      if (!json || typeof json.status !== 'number') throw new Error('Esa dirección no es la del script de la hoja: revísala en Ajustes.');
+      ({ status, cuerpo: json } = json);
+    }
+    if ((status === 429 || status === 503) && intento < 3) {
+      await new Promise((ok) => setTimeout(ok, ScriptHoja.espera * 2 ** intento));
       return this.api(ruta, { metodo, cuerpo, params }, intento + 1);
     }
-    if (resp.status === 401) { this.cerrarSesion(); throw new SesionCaducada(); }
-    const json = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      const m = json.error?.message || `Error ${resp.status}`;
-      if (resp.status === 403) throw new Error(`Google no permite acceder a la hoja con esta cuenta (${m})`);
-      if (resp.status === 404) throw new Error('No se encuentra la hoja de cálculo: revisa el ID en Ajustes');
-      if (resp.status === 429) throw new Error('Google está recibiendo demasiados cambios seguidos. Espera un minuto y vuelve a intentarlo.');
+    if (status === 401) throw new ClaveIncorrecta(json?.error?.message ? `${json.error.message} Revísala en Ajustes.` : undefined);
+    if (status < 200 || status >= 300) {
+      const m = json?.error?.message || `Error ${status}`;
+      if (status === 403) throw new Error(`Google no deja al script acceder a la hoja (${m})`);
+      if (status === 404) throw new Error('No se encuentra el script de la hoja: revisa su dirección en Ajustes');
+      if (status === 429) throw new Error('Google está recibiendo demasiados cambios seguidos. Espera un minuto y vuelve a intentarlo.');
       throw new Error(m);
     }
     return json;
-  }
-
-  // Crea una hoja de cálculo nueva con todas las pestañas y cabeceras. Devuelve su ID.
-  async crearBaseDeDatos(titulo) {
-    const sheets = Object.values(COLECCIONES).map((def) => ({
-      properties: { title: def.hoja, gridProperties: { frozenRowCount: 1 } },
-      data: [{ rowData: [{ values: def.campos.map((c) => ({ userEnteredValue: { stringValue: c }, userEnteredFormat: { textFormat: { bold: true } } })) }] }],
-    }));
-    const r = await this.api('', { metodo: 'POST', cuerpo: { properties: { title: titulo, locale: 'es_ES' }, sheets } });
-    return r.spreadsheetId;
   }
 }
 
@@ -129,15 +71,16 @@ const desdeSerie = (c, v) => {
 
 export class AdaptadorSheets {
   nombre = 'google';
-  constructor(google, spreadsheetId) { this.g = google; this.id = spreadsheetId; this.cab = {}; this.hojaId = {}; }
+  constructor(conexion) { this.c = conexion; this.cab = {}; this.hojaId = {}; }
 
-  #api(ruta, op) { return this.g.api(`/${this.id}${ruta}`, op); }
+  #api(ruta, op) { return this.c.api(ruta, op); }
 
   // Al abrir la app (no en cada actualización): limpiar quita de la hoja las filas borradas y vistas prepara
   // las pestañas de lectura.
   async cargar({ limpiar = false, vistas = false } = {}) {
-    const meta = await this.#api('', { params: { fields: 'properties(title,locale),sheets(properties(sheetId,title),protectedRanges(protectedRangeId))' } });
+    const meta = await this.#api('', { params: { fields: 'spreadsheetUrl,properties(title,locale),sheets(properties(sheetId,title),protectedRanges(protectedRangeId))' } });
     this.titulo = meta.properties?.title || '';
+    this.enlace = meta.spreadsheetUrl || '';
     this.puntoYComa = usaPuntoYComa(meta.properties?.locale);
     this.protegidas = new Set();
     for (const s of meta.sheets || []) {

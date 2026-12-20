@@ -6,13 +6,13 @@
 //
 // Uso:
 //   node tests/ano-completo.mjs                               contra la imitación de la API (hoja-falsa.mjs)
-//   HOJA=<id> TOKEN=<ya29…> node tests/ano-completo.mjs       contra una hoja de Google de verdad
-//   HOJA=<id> TOKEN=<ya29…> node tests/ano-completo.mjs --limpiar   quita de esa hoja lo que creó la prueba
-//   HOJA=<id> TOKEN=<ya29…> node tests/ano-completo.mjs --vistas    solo abre la app y comprueba las pestañas «… por mes»
+//   SCRIPT=<…/exec> CLAVE=<clave> node tests/ano-completo.mjs       contra una hoja de Google de verdad, por su script
+//   SCRIPT=<…/exec> CLAVE=<clave> node tests/ano-completo.mjs --limpiar   quita de esa hoja lo que creó la prueba
+//   SCRIPT=<…/exec> CLAVE=<clave> node tests/ano-completo.mjs --vistas    solo abre la app y comprueba las pestañas «… por mes»
 // Todo lo que crea lleva un id que empieza por «prueba-» (o, en Planning, una nota «PRUEBA …»), para poder quitarlo.
 import { createRequire } from 'node:module';
-import { hojaFalsa, conSesion } from './hoja-falsa.mjs';
-import { Google, AdaptadorSheets } from '../js/sheets.js';
+import { hojaFalsa, conexion } from './hoja-falsa.mjs';
+import { ScriptHoja, AdaptadorSheets } from '../js/sheets.js';
 import { Almacen } from '../js/store.js';
 import { COLECCIONES, MESES, iso, diasDelMes, diaSemana, turnoDeHora, claveMes, normalizar, num } from '../js/schema.js';
 import { calcular, textoInforme } from '../js/stats.js';
@@ -27,7 +27,7 @@ const talleresA = await import('../js/views/talleres.js?pc=A');
 const talleresB = await import('../js/views/talleres.js?pc=B');
 
 const XLSX = createRequire(import.meta.url)('../vendor/xlsx.full.min.js');
-const REAL = !!(process.env.HOJA && process.env.TOKEN);
+const REAL = !!(process.env.SCRIPT && process.env.CLAVE);
 const PRE = 'prueba-';
 const ANIO = 2026;
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -35,8 +35,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------- conexión ----------
 let peticiones = 0, falsa = null;
 if (REAL) {
-  Google.espera = 3000;
-  globalThis.sessionStorage = { getItem: () => JSON.stringify({ valor: process.env.TOKEN, caduca: Date.now() + 3.6e6 }), setItem() {}, removeItem() {} };
+  ScriptHoja.espera = 3000;
   // Google admite 60 lecturas y 60 escrituras por minuto y persona: una petición cada 1,1 s, en orden de llegada.
   const fetchReal = globalThis.fetch;
   let cola = Promise.resolve(), ultima = 0;
@@ -46,15 +45,14 @@ if (REAL) {
     return turno.then(() => fetchReal(url, op));
   };
 } else {
-  Google.espera = 1;
-  conSesion();
+  ScriptHoja.espera = 1;
   // Como la deja «Crear una hoja de cálculo nueva»: las pestañas de datos con su cabecera.
   falsa = hojaFalsa(Object.fromEntries(Object.values(COLECCIONES).map((d) => [d.hoja, [[...d.campos]]])), { locale: 'es_ES' });
   globalThis.fetch = (u, o) => { peticiones++; return falsa.fetch(u, o); };
 }
-const ID = REAL ? process.env.HOJA : 'ID';
-const ordenador = () => new Almacen(new AdaptadorSheets(new Google('cliente'), ID));
-const api = (ruta, op) => new Google('cliente').api(`/${ID}${ruta}`, op);
+const nueva = () => (REAL ? new ScriptHoja(process.env.SCRIPT, process.env.CLAVE) : conexion());
+const ordenador = () => new Almacen(new AdaptadorSheets(nueva()));
+const api = (ruta, op) => nueva().api(ruta, op);
 
 // ---------- informe ----------
 const fallos = [];
@@ -124,7 +122,7 @@ const visitasDeLaPrueba = () => [...modelo.visitantes.values()].filter((v) => !v
 
 // =====================================================================================================
 if (process.argv.includes('--limpiar')) {
-  if (!REAL) { console.log('--limpiar solo tiene sentido contra una hoja de verdad (HOJA y TOKEN).'); process.exit(1); }
+  if (!REAL) { console.log('--limpiar solo tiene sentido contra una hoja de verdad (SCRIPT y CLAVE).'); process.exit(1); }
   const C = ordenador(); await C.cargar();
   for (const col of Object.keys(COLECCIONES)) {
     const ids = C.lista(col).filter(deLaPrueba[col]).map((r) => r.id);
@@ -140,7 +138,7 @@ if (process.argv.includes('--limpiar')) {
   process.exit(0);
 }
 
-console.log(REAL ? `Contra la hoja de Google ${ID}` : 'Contra la imitación de la API de Sheets');
+console.log(REAL ? "Contra la hoja de Google, por su script" : 'Contra la imitación de la API de Sheets');
 
 await fase('Se abre la app en los dos ordenadores a la vez', async () => {
   await Promise.all([A.cargar({ limpiar: true, vistas: true }), B.cargar({ limpiar: true, vistas: true })]);

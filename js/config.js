@@ -1,11 +1,11 @@
 // Configuración de la aplicación.
-// Mientras clientId y spreadsheetId estén vacíos, la app funciona en «modo local»
-// (los datos se guardan solo en el navegador). Ver README.md para conectarla con Drive.
+// Mientras no haya dirección del script y clave, la app funciona en «modo local» (los datos se guardan solo en el
+// navegador). Ver README.md para conectarla con la hoja de Drive.
 export const CONFIG = {
-  // ID de cliente OAuth de Google Cloud (tipo «Aplicación web»). No es un secreto.
-  clientId: '',
-  // ID de la hoja de cálculo de Drive que hace de base de datos (lo que va entre /d/ y /edit en su URL).
-  spreadsheetId: '',
+  // Dirección del script de la hoja (la que termina en /exec) y su clave. Son secretas: no se escriben aquí (este
+  // archivo es público en GitHub) sino en Ajustes, una vez en cada navegador.
+  script: '',
+  clave: '',
   nombre: 'MUDEM',
   // Personas que aparecen como sugerencia en Planning y Reservas (se añaden solas las que ya estén en los datos).
   equipo: ['CRISTINA', 'MARÍA', 'JUANJO'],
@@ -13,8 +13,8 @@ export const CONFIG = {
 
 const CLAVE = 'mudem.config';
 
-// Lo guardado desde la pantalla de Ajustes tiene prioridad sobre este archivo, también si se dejó vacío a propósito
-// (así «Usar solo en este navegador» funciona aunque config.js tenga los ID puestos).
+// Lo guardado desde la pantalla de Ajustes tiene prioridad sobre este archivo, también si se dejó vacío a propósito.
+// Lo que se guardó con versiones anteriores y ya no se usa (el ID de cliente de Google y el de la hoja) se ignora.
 export function leerConfig() {
   let local = {};
   try { local = JSON.parse(localStorage.getItem(CLAVE) || '{}'); } catch { /* sin almacenamiento */ }

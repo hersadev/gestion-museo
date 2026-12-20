@@ -2,21 +2,20 @@
 // comprueba que las peticiones que hace la app dejan la hoja como se espera.
 // Uso: node tests/sheets.mjs
 import assert from 'node:assert/strict';
-import { Google, AdaptadorSheets } from '../js/sheets.js';
-Google.espera = 1; // reintentos sin esperar de verdad
+import { ScriptHoja, AdaptadorSheets } from '../js/sheets.js';
+ScriptHoja.espera = 1; // reintentos sin esperar de verdad
 import { Almacen } from '../js/store.js';
 import { COLECCIONES } from '../js/schema.js';
-import { hojaFalsa, conSesion } from './hoja-falsa.mjs';
+import { hojaFalsa, conexion, respuestaScript } from './hoja-falsa.mjs';
 
 // --- hoja de cálculo falsa ---
 // Una pestaña que ya existía, con una columna extra añadida a mano y una fila en blanco en medio.
 const falsa = hojaFalsa({ Auditorio: [['id', 'fecha', 'actividad', 'MI NOTA'], ['a1', '2026-01-09', 'Ensayo', 'no tocar'], [], ['a2', '2026-01-10', 'Charla', 'tampoco']] });
 const { hojas, peticiones } = falsa;
-conSesion();
 globalThis.fetch = falsa.fetch;
 
 // --- prueba ---
-const almacen = new Almacen(new AdaptadorSheets(new Google('cliente'), 'ID'));
+const almacen = new Almacen(new AdaptadorSheets(conexion()));
 await almacen.cargar();
 assert.deepEqual([...hojas.keys()].sort(), Object.values(COLECCIONES).map((c) => c.hoja).sort(), 'crea las pestañas que faltan');
 assert.deepEqual(hojas.get('Visitantes').filas[0].slice(0, 3), ['id', 'fecha', 'turno'], 'escribe las cabeceras');
@@ -52,18 +51,19 @@ await assert.rejects(almacen.actualizar('visitantes', almacen.lista('visitantes'
 
 await almacen.reemplazar('planning', [{ fecha: '2026-11-14', turno: 'M', persona: 'MARÍA', horas: 2.5 }, { fecha: '2026-11-14', turno: 'T', persona: 'JUANJO', horas: 2.5 }]);
 await almacen.reemplazar('planning', [{ fecha: '2026-11-15', turno: 'M', persona: 'JUANJO', horas: 2.5 }]);
-const leerPlanning = async () => { const x = new Almacen(new AdaptadorSheets(new Google('cliente'), 'ID')); await x.cargar(); return x.lista('planning').map((p) => `${p.fecha} ${p.persona}`); };
+const leerPlanning = async () => { const x = new Almacen(new AdaptadorSheets(conexion())); await x.cargar(); return x.lista('planning').map((p) => `${p.fecha} ${p.persona}`); };
 assert.deepEqual(await leerPlanning(), ['2026-11-15 JUANJO'], 'reemplazar deja solo lo nuevo');
 assert.ok(hojas.get('Planning').filas.length <= 3, 'y limpia las filas borradas');
 
 // Si Google falla, el cambio se deshace en la app
 const real = globalThis.fetch;
-globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({ error: { message: 'fallo' } }) });
+globalThis.fetch = async () => respuestaScript(500, { error: { message: 'fallo' } });
 await assert.rejects(almacen.crear('visitantes', { fecha: '2026-11-14', visitantes: 9 }), /fallo/);
 assert.equal(almacen.lista('visitantes').length, 1, 'deshace el cambio si no se pudo guardar');
-globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
-await assert.rejects(almacen.borrar('visitantes', almacen.lista('visitantes')[0].id), { name: 'SesionCaducada' });
 globalThis.fetch = real;
+// Clave equivocada: el script contesta 401 y la app lo dice claro
+const conOtraClave = new AdaptadorSheets(conexion('otra'));
+await assert.rejects(conOtraClave.cargar(), { name: 'ClaveIncorrecta' });
 
 // Varias escrituras a la vez: van en cola y cada una encuentra su fila
 const [x1, x2, x3] = await almacen.crearVarios('visitantes', [1, 2, 3].map((n) => ({ fecha: '2026-11-16', visitantes: n })));
@@ -90,7 +90,7 @@ assert.equal(avisos, 1, 'lote: un solo aviso'); quitarOyente();
 // reemplazar añade antes de borrar: si añadir falla, la pestaña sigue como estaba
 const plAntes = JSON.stringify(hojas.get('Planning').filas);
 const real0 = globalThis.fetch;
-globalThis.fetch = async (url, op = {}) => (String(url).includes(':append') ? { ok: false, status: 500, json: async () => ({ error: { message: 'fallo al escribir' } }) } : real0(url, op));
+globalThis.fetch = async (url, op = {}) => (op.body.includes(':append') ? respuestaScript(500, { error: { message: 'fallo al escribir' } }) : real0(url, op));
 await assert.rejects(almacen.reemplazar('planning', [{ fecha: '2026-12-01', turno: 'M', persona: 'X', horas: 1 }]), /fallo al escribir/);
 globalThis.fetch = real0;
 assert.equal(JSON.stringify(hojas.get('Planning').filas), plAntes, 'reemplazar fallido no deja la pestaña vacía');
@@ -102,7 +102,7 @@ await almacen.reemplazar('planning', [{ fecha: '2026-11-15', turno: 'M', persona
 // Si falla un cambio, se deshace solo ese (no los que se hicieron mientras tanto)
 const yy = almacen.lista('visitantes').find((r) => r.id === x3.id);
 let fallar = true;
-globalThis.fetch = async (url, op = {}) => (fallar && op.method === 'POST' && String(url).includes(':append') ? { ok: false, status: 500, json: async () => ({ error: { message: 'fallo' } }) } : real0(url, op));
+globalThis.fetch = async (url, op = {}) => (fallar && op.body.includes(':append') ? respuestaScript(500, { error: { message: 'fallo' } }) : real0(url, op));
 const p1 = almacen.crear('visitantes', { fecha: '2026-11-18', visitantes: 8 });
 const p2 = almacen.actualizar('visitantes', yy.id, { observaciones: 'ok' });
 await assert.rejects(p1, /fallo/); await p2; fallar = false;
@@ -112,7 +112,7 @@ assert.ok(!almacen.lista('visitantes').some((r) => r.fecha === '2026-11-18'));
 
 // Google pide esperar (429): se reintenta solo
 let veces = 0;
-globalThis.fetch = async (url, op = {}) => (op.method === 'POST' && veces++ < 2 ? { ok: false, status: 429, json: async () => ({}) } : real0(url, op));
+globalThis.fetch = async (url, op = {}) => (op.body.includes(':append') && veces++ < 2 ? respuestaScript(429) : real0(url, op));
 await almacen.crear('auditorio', { fecha: '2026-11-21', actividad: 'Reintento', asistentes: 5 });
 globalThis.fetch = real0;
 assert.equal(veces, 3, 'dos 429 y a la tercera va');
@@ -120,14 +120,14 @@ assert.equal(hojas.get('Auditorio').filas.filter((f) => f[2] === 'Reintento').le
 
 // Fechas y horas escritas a mano en la hoja (números de serie) y filas duplicadas
 hojas.get('Auditorio').filas.push(['a9', 46344, 'A mano', '', '', 0.4375, 10, ''], ['a9', 46344, 'A mano', '', '', 0.4375, 10, '']);
-const leido = new Almacen(new AdaptadorSheets(new Google('cliente'), 'ID')); await leido.cargar();
+const leido = new Almacen(new AdaptadorSheets(conexion())); await leido.cargar();
 const a9 = leido.lista('auditorio').filter((r) => r.id === 'a9');
 assert.equal(a9.length, 1, 'una fila duplicada cuenta una vez');
 assert.equal(a9[0].fecha, '2026-11-18', 'número de serie → fecha'); assert.equal(a9[0].hora, '10:30', 'fracción del día → hora');
 hojas.get('Auditorio').filas.splice(-2);
 
 // Una segunda carga lee lo mismo que hay en memoria
-const otro = new Almacen(new AdaptadorSheets(new Google('cliente'), 'ID'));
+const otro = new Almacen(new AdaptadorSheets(conexion()));
 await otro.cargar();
 const porId = (l) => [...l].sort((a, b) => a.id.localeCompare(b.id)); // el orden de las filas puede variar; las pantallas ordenan por fecha
 for (const c of ['visitantes', 'auditorio', 'planning']) assert.deepEqual(porId(otro.lista(c)), porId(almacen.lista(c)), `relectura de ${c}`);

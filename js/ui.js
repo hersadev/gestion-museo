@@ -32,7 +32,6 @@ export function toast(mensaje, tipo = 'ok') {
 export async function intentar(accion, mensajeOk) {
   try { await accion(); if (mensajeOk) toast(mensajeOk); return true; }
   catch (e) {
-    if (e.name === 'SesionCaducada') document.dispatchEvent(new CustomEvent('sesion-caducada'));
     toast(`No se ha guardado: ${e.message}`, 'error');
     console.error(e);
     return false;

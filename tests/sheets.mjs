@@ -75,11 +75,11 @@ assert.deepEqual(visH().filter((f) => f[1] === '2026-11-16').map((f) => f[5]), [
 const otros = await almacen.crearVarios('visitantes', [4, 5, 6, 7].map((n) => ({ fecha: '2026-11-17', visitantes: n })));
 let antes = peticiones.length;
 await almacen.borrarVarios('visitantes', [otros[0].id, otros[2].id]);
-assert.equal(peticiones.slice(antes).filter((p) => p.includes('batchUpdate')).length, 1, 'borrarVarios: un solo envío');
+assert.deepEqual(peticiones.slice(antes), ['POST mudem:porId'], 'borrarVarios: un solo envío, que busca las filas y las borra');
 assert.deepEqual(visH().filter((f) => f[1] === '2026-11-17').map((f) => f[5]), [5, 7], 'borrarVarios quita las filas correctas');
 antes = peticiones.length;
 await almacen.actualizarVarios('visitantes', [{ id: otros[1].id, cambios: { visitantes: 50 } }, { id: otros[3].id, cambios: { visitantes: 70 } }]);
-assert.equal(peticiones.slice(antes).filter((p) => p.includes('values:batchUpdate')).length, 1, 'actualizarVarios: un solo envío');
+assert.deepEqual(peticiones.slice(antes), ['POST mudem:porId'], 'actualizarVarios: un solo envío, que busca las filas y escribe');
 assert.deepEqual(visH().filter((f) => f[1] === '2026-11-17').map((f) => f[5]), [50, 70]);
 
 // Un lote avisa a las pantallas una sola vez

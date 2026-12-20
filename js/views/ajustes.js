@@ -262,6 +262,7 @@ export function render(ctx) {
     h('p', { class: google ? 'estado-ok' : 'aviso' }, google
       ? ['Conectada a la hoja de cálculo ', almacen.adaptador.enlace ? h('a', { href: almacen.adaptador.enlace, target: '_blank', rel: 'noopener' }, almacen.adaptador.titulo || 'de Drive') : almacen.adaptador.titulo || 'de Drive', '. Todo el equipo ve los mismos datos.']
       : 'Modo local: los datos se guardan solo en este navegador y nadie más los ve. Para compartirlos, conecta la app con la hoja de Drive (pasos en README.md).'),
+    google && almacen.adaptador.scriptAntiguo ? h('p', { class: 'aviso' }, 'El script de la hoja es de una versión anterior. La app funciona, pero no quita de la hoja las filas «(borrado)». Para actualizarlo: en la hoja, Extensiones → Apps Script, pegar el contenido nuevo de servidor/mudem.gs, guardar y publicar una versión nueva (pasos en README.md).') : null,
     f.el,
     h('p', { class: 'nota' }, 'La dirección y la clave dan acceso a todos los datos: no las compartas fuera del equipo. Se guardan solo en este navegador.'),
     h('div', { class: 'acciones' }, h('button', { class: 'btn primario', type: 'button', onclick: guardar }, 'Probar y guardar')));

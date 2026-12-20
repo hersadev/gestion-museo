@@ -58,7 +58,8 @@ cambiar algo, hay que hacerlo en la app (o en la pestaña de datos). Lo que se m
 con una hoja por mes (ENERO … DICIEMBRE), como los Excel de Datos Estadísticos de antes, y se puede volver a importar.
 
 Al borrar algo desde la app, su fila no se quita en ese momento: se vacía y en la columna `id` queda `(borrado)`.
-Esas filas se quitan solas la próxima vez que alguien abre la app (y al importar o restaurar una copia).
+Esas filas se quitan solas la próxima vez que alguien abre la app (y al importar o restaurar una copia). Con un
+script de la hoja de antes de diciembre de 2026 no se quitan (ver «Varios ordenadores a la vez»).
 
 No se usan directamente las plantillas antiguas porque su formato (celdas combinadas, un bloque por día con su
 subtotal, columnas que cambian de sitio de un mes a otro, listas sueltas debajo de las tablas) no permite leer y
@@ -116,8 +117,14 @@ Para que dos personas trabajando a la vez no se estropeen nada:
 - Lo nuevo siempre se añade al final; dos altas a la vez no se pisan.
 - Al editar un registro solo se escriben los campos que se han cambiado: si cada uno cambia uno distinto, se
   quedan los dos. Si los dos cambian el mismo campo, se queda el del último que guarda.
-- Ninguna fila cambia de sitio mientras se trabaja (ver los `(borrado)` de arriba), así que nadie escribe ni borra
-  en la fila de otro registro aunque el otro ordenador esté borrando a la vez.
+- Para cambiar o borrar un registro, el script de la hoja busca su fila por el id y escribe en ella de una vez,
+  con su cerrojo cogido. Quitar las filas `(borrado)` al abrir la app (lo único que mueve filas) coge el mismo
+  cerrojo, así que nunca pasa entre medias: nadie escribe ni borra en la fila de otro registro, aunque otro
+  ordenador esté borrando o abriendo la app en ese momento.
+- Si el script de la hoja es de antes (Ajustes lo avisa), la app busca la fila y escribe después, como hacía
+  antes, y **no quita las filas `(borrado)`**: si las quitara entre medias, las de debajo subirían un puesto y el
+  cambio caería en el registro de al lado. Para tenerlo todo, actualizar el script (ver arriba, «Si algún día
+  cambia servidor/mudem.gs»).
 - Si se edita algo que otra persona acaba de borrar, sale el aviso y el registro desaparece de la pantalla.
 - Planning (guardar un día o copiar la semana), pasar lista en Talleres, el primer cambio del equipo, importar
   y restaurar una copia releen la hoja justo antes, para no duplicar turnos ni registros de Visitantes ni borrar

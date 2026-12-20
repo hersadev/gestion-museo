@@ -7,6 +7,7 @@
 // La app manda cada petición de la API de Google Sheets que necesita y este script la hace en nombre del dueño de la
 // hoja, solo sobre esta hoja, solo con las operaciones que usa la app y solo si la clave coincide:
 //   POST { clave, ruta, metodo, params, cuerpo } → { status, cuerpo }   (status y cuerpo: los de la API de Sheets)
+// Además hace una cosa por su cuenta, «mudem:porId»: cambiar o borrar registros buscando su fila por el id (ver porId).
 // Va en texto plano (no application/json) para que el navegador no haga la consulta previa de CORS, que Apps Script
 // no contesta.
 //
@@ -38,6 +39,7 @@ function doPost(e) {
   if (p.clave !== clave) return error(401, 'La clave no coincide con la del script de la hoja.');
 
   var ruta = String(p.ruta || ''), metodo = String(p.metodo || 'GET').toUpperCase();
+  if (ruta === 'mudem:porId') { var res = porId(p.cuerpo); return responder(res.status, res.cuerpo); }
   if (!RUTAS.test(ruta) || METODOS.indexOf(metodo) < 0) return error(400, 'Operación no permitida: ' + metodo + ' ' + ruta);
   if (ruta === ':batchUpdate') {
     var peticiones = (p.cuerpo && p.cuerpo.requests) || [];
@@ -47,8 +49,58 @@ function doPost(e) {
     }
   }
 
-  var r = llamar(metodo, ruta, p.params, p.cuerpo);
+  // Quitar las filas borradas mueve las de debajo: no puede pasar mientras porId escribe en una fila que acaba de buscar.
+  var mueveFilas = ruta === ':batchUpdate' && ((p.cuerpo && p.cuerpo.requests) || []).some(function (q) { return q.deleteDuplicates; });
+  var r = mueveFilas ? conCerrojo(function () { return llamar(metodo, ruta, p.params, p.cuerpo); }) : llamar(metodo, ruta, p.params, p.cuerpo);
   return responder(r.status, r.cuerpo);
+}
+
+// ---------- cambiar o borrar registros por su id ----------
+// Para escribir en un registro hay que saber en qué fila está. Si la app lo leyera y escribiera después, entre las dos
+// cosas otro ordenador podría abrir la app y quitar las filas borradas: las de debajo subirían un puesto y el cambio
+// (o el borrado) caería en el registro de al lado. Aquí se busca la fila y se escribe de una vez, con el cerrojo del
+// script cogido; quitar filas borradas también lo coge, así que nunca pasa entre medias.
+//   cuerpo: { hoja: 'Visitantes', columnaId: 'A', todos: true|false, escrituras: [{ id, columna: 'F', valores: [[…]] }] }
+//   todos: si falta alguno de los ids (lo ha borrado otra persona), no se escribe nada.
+//   → { faltan: [ids que no están en la hoja], escritas: n }
+var BORRADO = '(borrado)'; // como en js/vistas.js
+var COLUMNA = /^[A-Z]{1,3}$/;
+
+function porId(c) {
+  if (!c || typeof c.hoja !== 'string' || !c.hoja || /['!]/.test(c.hoja) || !COLUMNA.test(c.columnaId) || !Array.isArray(c.escrituras) || c.escrituras.length > 5000) return { status: 400, cuerpo: { error: { message: 'Petición no válida.' } } };
+  for (var i = 0; i < c.escrituras.length; i++) {
+    var e = c.escrituras[i];
+    if (!e || typeof e.id !== 'string' || !e.id || !COLUMNA.test(e.columna) || !Array.isArray(e.valores) || e.valores.length !== 1 || !Array.isArray(e.valores[0])) return { status: 400, cuerpo: { error: { message: 'Petición no válida.' } } };
+  }
+  // Sin escrituras: la app pregunta si este script ya lo sabe hacer.
+  if (!c.escrituras.length) return { status: 200, cuerpo: { faltan: [], escritas: 0 } };
+  return conCerrojo(function () {
+    var ids = llamar('GET', '/values/' + encodeURIComponent("'" + c.hoja + "'!" + c.columnaId + ':' + c.columnaId), { valueRenderOption: 'UNFORMATTED_VALUE' });
+    if (ids.status !== 200) return ids;
+    var filas = {};
+    (ids.cuerpo.values || []).forEach(function (f, n) {
+      var id = String(f[0] == null ? '' : f[0]);
+      if (n > 0 && id && id !== BORRADO && !filas.hasOwnProperty(id)) filas[id] = n + 1;
+    });
+    var faltan = [], data = [];
+    c.escrituras.forEach(function (e) {
+      if (!filas.hasOwnProperty(e.id)) { if (faltan.indexOf(e.id) < 0) faltan.push(e.id); return; }
+      data.push({ range: "'" + c.hoja + "'!" + e.columna + filas[e.id], values: e.valores });
+    });
+    if (c.todos && faltan.length) return { status: 200, cuerpo: { faltan: faltan, escritas: 0 } };
+    if (data.length) {
+      var w = llamar('POST', '/values:batchUpdate', null, { valueInputOption: 'RAW', data: data });
+      if (w.status !== 200) return w;
+    }
+    return { status: 200, cuerpo: { faltan: faltan, escritas: data.length } };
+  });
+}
+
+// Lo hace con el cerrojo del script cogido: si otro ordenador lo tiene, espera (hasta 20 s; si no, la app reintenta).
+function conCerrojo(fn) {
+  var cerrojo = LockService.getScriptLock();
+  if (!cerrojo.tryLock(20000)) return { status: 503, cuerpo: { error: { message: 'La hoja está ocupada con otro cambio: se vuelve a intentar.' } } };
+  try { return fn(); } finally { cerrojo.releaseLock(); }
 }
 
 // Una petición a la API de Sheets sobre esta hoja, con el permiso del dueño. → { status, cuerpo }

@@ -24,7 +24,13 @@ export const respuestaScript = (status, cuerpo = {}) => ({ ok: true, status: 200
 // El script en un contexto con lo de Apps Script que usa. responder(url, metodo, cuerpo) hace de la API de Sheets.
 export function script(responder, { clave = CLAVE } = {}) {
   const propiedades = new Map(clave ? [['CLAVE', clave]] : []);
+  // El cerrojo del script: aquí cada petición se contesta entera de una vez, así que solo se apunta cuándo se coge.
+  const cerrojo = { cogido: false, veces: 0, libre: true };
   const ctx = vm.createContext({
+    LockService: { getScriptLock: () => ({
+      tryLock: () => { if (cerrojo.cogido || !cerrojo.libre) return false; cerrojo.cogido = true; cerrojo.veces++; return true; },
+      releaseLock: () => { cerrojo.cogido = false; },
+    }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => propiedades.get(k) ?? null, setProperty: (k, v) => propiedades.set(k, v) }) },
     ScriptApp: { getOAuthToken: () => 'tok' },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'ID' }) },
@@ -39,7 +45,7 @@ export function script(responder, { clave = CLAVE } = {}) {
   });
   vm.runInContext(CODIGO, ctx, { filename: 'mudem.gs' });
   return {
-    propiedades,
+    propiedades, cerrojo,
     // Lo que contestaría la dirección /exec a un POST con este texto.
     post: (texto) => JSON.parse(ctx.doPost({ postData: { contents: texto } }).texto),
     get: () => JSON.parse(ctx.doGet().texto),
@@ -52,7 +58,8 @@ const vacia = (v) => v === '' || v == null;
 // Una coma fuera de un texto o del nombre de una pestaña: separador de argumentos.
 const comaFuera = (f) => { let c = ''; for (const ch of String(f)) { if (c) { if (ch === c) c = ''; } else if (ch === '"' || ch === "'") c = ch; else if (ch === ',') return true; } return false; };
 
-export function hojaFalsa(inicial = {}, { locale = 'en_US' } = {}) {
+// scriptAntiguo: como el script de antes de «mudem:porId», que no la conoce y la rechaza.
+export function hojaFalsa(inicial = {}, { locale = 'en_US', scriptAntiguo = false } = {}) {
   const puntoYComa = new Intl.NumberFormat(locale.replace(/_/g, '-')).format(1.5).includes(',');
   const malSeparada = (f) => puntoYComa && comaFuera(f);
   const hojas = new Map(); // título → { id, filas: [[…]] }
@@ -66,7 +73,8 @@ export function hojaFalsa(inicial = {}, { locale = 'en_US' } = {}) {
   };
   const escribir = (h, f0, c0, valores) => valores.forEach((fila, i) => { const dest = (h.filas[f0 + i] ||= []); fila.forEach((v, j) => { if (v !== null) dest[c0 + j] = v; }); });
   const recortar = (fila) => { const x = Array.from(fila || [], (v) => v ?? ''); while (x.length && vacia(x.at(-1))) x.pop(); return x; };
-  const recortarTodo = (filas) => { const l = filas.map(recortar); while (l.length && !l.at(-1).length) l.pop(); return l; };
+  // Como Google: una fila vacía en medio sale como [] (map se saltaría los huecos y saldrían como null).
+  const recortarTodo = (filas) => { const l = Array.from(filas, recortar); while (l.length && !l.at(-1).length) l.pop(); return l; };
   const porId = (id) => [...hojas.values()].find((h) => h.id === id);
 
   function responder(u, ruta, metodo, cuerpo) {
@@ -142,7 +150,9 @@ export function hojaFalsa(inicial = {}, { locale = 'en_US' } = {}) {
     assert.match(op.headers['Content-Type'], /^text\/plain/, 'en texto plano, para que no haya consulta previa de CORS');
     const p = JSON.parse(op.body), metodo = p.metodo || 'GET', ruta = p.ruta, cuerpo = p.cuerpo ?? null;
     peticiones.push(`${metodo} ${ruta}`);
-    const contestar = () => { const r = gs.post(op.body); return { ok: true, status: 200, json: async () => r }; };
+    const contestar = () => {
+      if (gs.cerrojo.cogido) throw new Error('el cerrojo se ha quedado cogido');
+      const r = scriptAntiguo && ruta === 'mudem:porId' ? { status: 400, cuerpo: { error: { message: `Operación no permitida: ${metodo} ${ruta}` } } } : gs.post(op.body); return { ok: true, status: 200, json: async () => r }; };
     const e = esperas.find((x) => !x.usada && x.cuando(metodo, ruta, cuerpo));
     if (e) {
       e.usada = true;
@@ -163,6 +173,6 @@ export function hojaFalsa(inicial = {}, { locale = 'en_US' } = {}) {
     return e;
   }
 
-  return { hojas, peticiones, fetch, retener, filas: (titulo) => hojas.get(titulo).filas };
+  return { hojas, peticiones, fetch, retener, cerrojo: gs.cerrojo, filas: (titulo) => hojas.get(titulo).filas };
 }
 

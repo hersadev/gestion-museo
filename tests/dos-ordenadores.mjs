@@ -19,8 +19,8 @@ const vis = (n, extra = {}) => ({ fecha: '2026-11-14', turno: 'M', hora: '10:00'
 const enLaHoja = async (col) => { const c = ordenador(); await c.cargar(); return c.lista(col); };
 const cifras = (l) => l.map((r) => r.visitantes).sort((a, b) => a - b);
 
-async function dos() {
-  const f = hojaFalsa();
+async function dos(opciones) {
+  const f = hojaFalsa({}, opciones);
   globalThis.fetch = f.fetch;
   const A = ordenador(), B = ordenador();
   await A.cargar(); await B.cargar();
@@ -58,7 +58,7 @@ prueba('A borra una fila mientras B guarda un cambio en otra: B no escribe en la
   const { f, A, B } = await dos();
   const [r1, , r3] = await A.crearVarios('visitantes', [1, 2, 3, 4].map((n) => vis(n)));
   await B.cargar();
-  const espera = f.retener((m, ruta) => ruta === '/values:batchUpdate'); // la escritura de B, ya sabida su fila
+  const espera = f.retener((m, ruta) => ruta === 'mudem:porId'); // la escritura de B
   const pB = B.actualizar('visitantes', r3.id, { visitantes: 30 });
   await espera.llegada;
   await A.borrar('visitantes', r1.id);
@@ -70,7 +70,7 @@ prueba('los dos borran a la vez filas distintas: se borran esas y ninguna más',
   const { f, A, B } = await dos();
   const [r1, , r3] = await A.crearVarios('visitantes', [1, 2, 3, 4].map((n) => vis(n)));
   await B.cargar();
-  const espera = f.retener((m, ruta) => ruta.endsWith('batchUpdate'));
+  const espera = f.retener((m, ruta) => ruta === 'mudem:porId');
   const pB = B.borrar('visitantes', r3.id);
   await espera.llegada;
   await A.borrar('visitantes', r1.id);
@@ -221,6 +221,56 @@ prueba('lo borrado se limpia de la hoja al abrir la app, sin tocar lo demás', a
   assert.deepEqual(cifras(nuevo.lista('visitantes')), [2, 4]);
   assert.ok(f.filas('Visitantes').length <= 4, `quedan como mucho la cabecera, 2 filas y una fila borrada (hay ${f.filas('Visitantes').length})`);
   assert.deepEqual(cifras(await enLaHoja('visitantes')), [2, 4]);
+});
+
+// Al abrir la app se quitan las filas borradas y las de debajo suben. Si eso pasara entre que B busca la fila de un
+// registro y escribe en ella, el cambio caería en el registro de al lado. Con el script de ahora, buscar y escribir
+// van en una petición con el cerrojo cogido; con uno de antes, la app no quita filas borradas.
+const conFilasBorradasArriba = async (opciones) => {
+  const d = await dos(opciones);
+  const rs = await d.A.crearVarios('visitantes', [1, 2, 3, 4, 5].map((n) => vis(n, { observaciones: `REGISTRO ${n}` })));
+  await d.A.borrarVarios('visitantes', [rs[0].id, rs[1].id]); // dos «(borrado)» arriba: al abrir la app se quitan
+  await d.B.cargar();
+  return { ...d, rs };
+};
+const comoQueda = async () => (await enLaHoja('visitantes')).map((r) => `${r.observaciones}=${r.visitantes}`).sort();
+const abrirLaApp = async () => { const c = ordenador(); await c.cargar({ limpiar: true }); };
+
+for (const [nombre, opciones] of [['script de ahora', {}], ['script de antes', { scriptAntiguo: true }]]) {
+  prueba(`${nombre}: B corrige un registro justo cuando otro ordenador abre la app: el cambio va a su registro`, async () => {
+    const { f, B, rs } = await conFilasBorradasArriba(opciones);
+    // Se retiene la escritura de B (con el script de antes, ya sabida la fila) y mientras tanto se abre la app.
+    const espera = f.retener((m, ruta) => ruta === (opciones.scriptAntiguo ? '/values:batchUpdate' : 'mudem:porId'));
+    const p = B.actualizar('visitantes', rs[3].id, { visitantes: 40 });
+    await espera.llegada; await abrirLaApp(); espera.soltar(); await p;
+    assert.deepEqual(await comoQueda(), ['REGISTRO 3=3', 'REGISTRO 4=40', 'REGISTRO 5=5']);
+  });
+  prueba(`${nombre}: B borra un registro justo cuando otro ordenador abre la app: se borra ese y ninguno más`, async () => {
+    const { f, B, rs } = await conFilasBorradasArriba(opciones);
+    const espera = f.retener((m, ruta) => ruta === (opciones.scriptAntiguo ? '/values:batchUpdate' : 'mudem:porId'));
+    const p = B.borrar('visitantes', rs[3].id);
+    await espera.llegada; await abrirLaApp(); espera.soltar(); await p;
+    assert.deepEqual(await comoQueda(), ['REGISTRO 3=3', 'REGISTRO 5=5']);
+  });
+}
+
+prueba('script de ahora: al abrir la app se quitan las filas borradas, con el cerrojo cogido', async () => {
+  const { f } = await conFilasBorradasArriba();
+  const veces = f.cerrojo.veces;
+  await abrirLaApp();
+  assert.ok(f.filas('Visitantes').length <= 5, `quedan la cabecera, 3 filas y como mucho una borrada (hay ${f.filas('Visitantes').length})`);
+  assert.equal(f.cerrojo.veces, veces + 1, 'quitarlas coge el cerrojo');
+});
+
+prueba('script de antes: la app lo nota, sigue guardando y no quita las filas borradas', async () => {
+  const { f, A, B, rs } = await conFilasBorradasArriba({ scriptAntiguo: true });
+  assert.equal(A.adaptador.scriptAntiguo, true, 'sabe que hay que actualizar el script');
+  await B.actualizar('visitantes', rs[2].id, { visitantes: 30 });
+  await B.borrar('visitantes', rs[4].id);
+  const filas = f.filas('Visitantes').length;
+  await abrirLaApp();
+  assert.equal(f.filas('Visitantes').length, filas, 'al abrir no se quita ninguna fila');
+  assert.deepEqual(await comoQueda(), ['REGISTRO 3=30', 'REGISTRO 4=4']);
 });
 
 let fallos = 0;

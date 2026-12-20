@@ -11,6 +11,10 @@
 //     del mismo registro, se quedan los dos cambios.
 // Las filas «(borrado)», todas iguales, se quitan al abrir la app con una sola petición de Google que elimina
 // filas repetidas (deleteDuplicates): va por contenido, no por número de fila, así que no puede quitar otra.
+// Quitarlas sí sube las de debajo. Por eso, para cambiar o borrar, el script de la hoja busca la fila por el id y
+// escribe en ella de una vez, con su cerrojo cogido, el mismo que coge para quitar las filas borradas («mudem:porId»,
+// ver servidor/mudem.gs). Con un script de antes, que no lo sabe hacer, la app busca la fila y escribe en dos
+// peticiones, como antes, y no quita las filas borradas: así tampoco se puede mover ninguna entre medias.
 import { COLECCIONES } from './schema.js';
 import { BORRADO, letra, VISTAS, formulaVista, propiedadesVista, formatoVista, usaPuntoYComa, paraLaHoja } from './vistas.js';
 
@@ -69,9 +73,31 @@ const desdeSerie = (c, v) => {
   return v;
 };
 
+const esScriptAntiguo = (e) => /^Operación no permitida: \S+ mudem:porId/.test(e?.message || '');
+
 export class AdaptadorSheets {
   nombre = 'google';
   constructor(conexion) { this.c = conexion; this.cab = {}; this.hojaId = {}; }
+  // true: el script de la hoja sabe escribir por id; false: es de antes (hay que actualizarlo); null: aún no se sabe.
+  porId = null;
+  get scriptAntiguo() { return this.porId === false; }
+
+  // Pregunta al script si sabe escribir por id (una petición sin escrituras: contesta enseguida).
+  async #comprobarScript() {
+    try { await this.#api('mudem:porId', { metodo: 'POST', cuerpo: { hoja: COLECCIONES.visitantes.hoja, columnaId: 'A', escrituras: [] } }); this.porId = true; }
+    catch (e) { if (esScriptAntiguo(e)) this.porId = false; /* si falla por otra cosa, se sabrá al escribir */ }
+  }
+
+  // Escribe por id con el script. Devuelve los ids que no están en la hoja, o null si el script es de antes.
+  async #escribirPorId(col, escrituras, todos) {
+    if (this.porId === false) return null;
+    const def = COLECCIONES[col];
+    try {
+      const r = await this.#api('mudem:porId', { metodo: 'POST', cuerpo: { hoja: def.hoja, columnaId: letra(this.cab[col].indexOf('id')), todos, escrituras } });
+      this.porId = true;
+      return r.faltan || [];
+    } catch (e) { if (!esScriptAntiguo(e)) throw e; this.porId = false; return null; }
+  }
 
   #api(ruta, op) { return this.c.api(ruta, op); }
 
@@ -80,7 +106,10 @@ export class AdaptadorSheets {
   // lee solo los datos, en una petición en vez de dos, para no gastar el cupo diario del script.
   async cargar({ limpiar = false, vistas = false, rapido = false } = {}) {
     if (rapido && Object.keys(this.hojaId).length) return this.leer(Object.keys(COLECCIONES));
-    const meta = await this.#api('', { params: { fields: 'spreadsheetUrl,properties(title,locale),sheets(properties(sheetId,title),protectedRanges(protectedRangeId))' } });
+    // A la vez, se pregunta al script si sabe escribir por id: de eso depende quitar o no las filas borradas.
+    const [meta] = await Promise.all([
+      this.#api('', { params: { fields: 'spreadsheetUrl,properties(title,locale),sheets(properties(sheetId,title),protectedRanges(protectedRangeId))' } }),
+      this.porId === null ? this.#comprobarScript() : null]);
     this.titulo = meta.properties?.title || '';
     this.enlace = meta.spreadsheetUrl || '';
     this.puntoYComa = usaPuntoYComa(meta.properties?.locale);
@@ -97,7 +126,7 @@ export class AdaptadorSheets {
       r.replies.forEach((rep, i) => { this.hojaId[faltan[i][1].hoja] = rep.addSheet.properties.sheetId; });
     }
 
-    const datos = await this.leer(Object.keys(COLECCIONES), { limpiar });
+    const datos = await this.leer(Object.keys(COLECCIONES), { limpiar: limpiar && this.porId === true });
     // Son solo para leer en Drive: si fallan, la app funciona igual.
     if (vistas) await this.#prepararVistas().catch((e) => console.warn('No se han podido preparar las pestañas de lectura', e));
     return datos;
@@ -153,6 +182,7 @@ export class AdaptadorSheets {
 
   // Para después de borrar mucho de golpe (importar, restaurar una copia).
   async limpiar(nombres) {
+    if (this.porId !== true) return; // con un script de antes, las filas borradas se quedan (ver arriba)
     const ids = nombres.map((c) => this.hojaId[COLECCIONES[c].hoja]).filter((x) => x != null);
     if (ids.length) await this.#quitarRepetidas(ids);
   }
@@ -180,22 +210,31 @@ export class AdaptadorSheets {
 
   // campos[i]: los campos que cambian en regs[i] (sin él, todos). Solo se escriben esas celdas.
   async actualizarVarios(col, regs, campos = []) {
-    const hoja = COLECCIONES[col].hoja, filas = await this.#filas(col), cab = this.cab[col];
-    if (regs.some((r) => !filas.has(r.id))) {
-      throw Object.assign(new Error('Ese registro ya no está en la hoja de cálculo: lo ha borrado otra persona.'), { name: 'RegistroDesaparecido' });
+    const hoja = COLECCIONES[col].hoja, cab = this.cab[col];
+    const celdas = regs.flatMap((r, i) => (campos[i] || COLECCIONES[col].campos).filter((c) => c !== 'id' && cab.includes(c))
+      .map((c) => ({ id: r.id, columna: letra(cab.indexOf(c)), valores: [[r[c] ?? '']] })));
+    const desaparecido = () => Object.assign(new Error('Ese registro ya no está en la hoja de cálculo: lo ha borrado otra persona.'), { name: 'RegistroDesaparecido' });
+    if (celdas.length) {
+      // todos: si otra persona ha borrado alguno, no se escribe ninguno.
+      const faltan = await this.#escribirPorId(col, celdas, true);
+      if (faltan) { if (faltan.length) throw desaparecido(); return; }
     }
-    const data = regs.flatMap((r, i) => (campos[i] || COLECCIONES[col].campos).filter((c) => c !== 'id' && cab.includes(c))
-      .map((c) => ({ range: `'${hoja}'!${letra(cab.indexOf(c))}${filas.get(r.id)}`, values: [[r[c] ?? '']] })));
+    // Script de antes: se busca la fila y se escribe después.
+    const filas = await this.#filas(col);
+    if (regs.some((r) => !filas.has(r.id))) throw desaparecido();
+    const data = celdas.map((x) => ({ range: `'${hoja}'!${x.columna}${filas.get(x.id)}`, values: x.valores }));
     if (data.length) await this.#api('/values:batchUpdate', { metodo: 'POST', cuerpo: { valueInputOption: 'RAW', data } });
   }
 
   // La fila no se quita (las de debajo no se mueven): se vacía y queda marcada como «(borrado)».
   // También se vacían las columnas añadidas a mano: eran de ese registro.
   async borrarVarios(col, ids) {
-    const hoja = COLECCIONES[col].hoja, filas = await this.#filas(col);
-    const ns = ids.map((id) => filas.get(id)).filter(Boolean); // las que ya no están, ya están borradas
+    const hoja = COLECCIONES[col].hoja, vacia = this.cab[col].map((c) => (c === 'id' ? BORRADO : ''));
+    // Las que ya no están, ya están borradas.
+    if (ids.length && await this.#escribirPorId(col, ids.map((id) => ({ id, columna: 'A', valores: [vacia] })), false)) return;
+    const filas = await this.#filas(col);
+    const ns = ids.map((id) => filas.get(id)).filter(Boolean);
     if (!ns.length) return;
-    const vacia = this.cab[col].map((c) => (c === 'id' ? BORRADO : ''));
     await this.#api('/values:batchUpdate', { metodo: 'POST', cuerpo: { valueInputOption: 'RAW', data: ns.map((n) => ({ range: `'${hoja}'!A${n}`, values: [vacia] })) } });
   }
 }

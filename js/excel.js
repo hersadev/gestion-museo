@@ -187,8 +187,18 @@ export function importarAuditorio(XLSX, wb, anioDef) {
 // ---------- Planning ----------
 const RE_DIA = /^(LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO|DOMINGO)\s*(\d+)$/;
 
+// Relleno rojo (el de los festivos): rojo intenso, no el rosa de «CERRADO» ni el de las personas.
+// Solo se ve si el Excel se ha leído con { cellStyles: true }.
+export function esRojo(cel) {
+  const rgb = String(cel?.s?.fgColor?.rgb || ''), p = cel?.s?.patternType;
+  if (!/^([0-9A-F]{2})?[0-9A-F]{6}$/i.test(rgb) || !p || p === 'none') return false;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(rgb.slice(-6).slice(i, i + 2), 16));
+  return r >= 200 && g <= 80 && b <= 80;
+}
+
+// Un día es festivo si su cabecera («JUEVES 1») está en rojo o si lo están sus celdas de la semana.
 export function importarPlanning(XLSX, wb, anioDef) {
-  const registros = [], avisos = [];
+  const registros = [], avisos = [], festivos = new Set();
   for (const nombre of wb.SheetNames) {
     const L = lector(XLSX, wb.Sheets[nombre]);
     const a1 = L.celda(0, 0);
@@ -200,10 +210,15 @@ export function importarPlanning(XLSX, wb, anioDef) {
       // ¿Fila de cabecera de semana («LUNES 5 | MARTES 6 | …»)?
       const cab = {};
       for (let c = 1; c < L.cols; c++) { const m = normaliza(txt(L.celda(f, c))).match(RE_DIA); if (m) cab[c] = Number(m[2]); }
-      if (Object.keys(cab).length) { dias = cab; turno = 'M'; continue; }
+      if (Object.keys(cab).length) {
+        dias = cab; turno = 'M';
+        for (const [c, dia] of Object.entries(cab)) if (esRojo(L.celda(f, Number(c)))) festivos.add(iso(anio, mes, dia));
+        continue;
+      }
       const et = normaliza(txt(L.celda(f, 0)));
       if (et.startsWith('MANANA')) turno = 'M'; else if (et.startsWith('TARDE')) turno = 'T';
       for (const [c, dia] of Object.entries(dias)) {
+        if (esRojo(L.celda(f, Number(c))) || esRojo(L.celda(f, Number(c) + 1))) festivos.add(iso(anio, mes, dia));
         let persona = txt(L.celda(f, Number(c))).toUpperCase();
         if (!persona) continue;
         if (persona === 'MARIA') persona = 'MARÍA';
@@ -222,7 +237,7 @@ export function importarPlanning(XLSX, wb, anioDef) {
       }
     }
   }
-  return { registros, avisos };
+  return { registros, avisos, festivos: [...festivos].sort().map((fecha) => ({ id: nuevoId(), fecha, nombre: '' })) };
 }
 
 // ---------- Detección del tipo de plantilla ----------

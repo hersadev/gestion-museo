@@ -37,6 +37,12 @@ export const COLECCIONES = {
     campos: ['id', 'fecha', 'turno', 'persona', 'horas', 'nota'],
     numericos: ['horas'],
   },
+  // Días de fiesta (en rojo en el Excel del planning): las horas de ese día cuentan para el plus por fiesta.
+  festivos: {
+    hoja: 'Festivos',
+    campos: ['id', 'fecha', 'nombre'],
+    numericos: [],
+  },
   incidencias: {
     hoja: 'Incidencias',
     // detecta: quién la ha detectado · lugar: dónde · cumplimiento y foto: si / no

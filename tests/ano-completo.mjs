@@ -16,7 +16,7 @@ import { ScriptHoja, AdaptadorSheets } from '../js/sheets.js';
 import { Almacen } from '../js/store.js';
 import { COLECCIONES, MESES, iso, diasDelMes, diaSemana, turnoDeHora, claveMes, normalizar, num } from '../js/schema.js';
 import { calcular, textoInforme } from '../js/stats.js';
-import { guardarDia } from '../js/views/planning.js';
+import { guardarDia, marcarFestivo, esFestivo } from '../js/views/planning.js';
 import { asegurarEquipo, claveNombre } from '../js/equipo.js';
 import { exportarEstadisticos } from '../js/excel.js';
 import { VISTAS, BORRADO } from '../js/vistas.js';
@@ -103,6 +103,8 @@ const deLaPrueba = {
   visitantes: (r) => r.id.startsWith(PRE) || r.origen.startsWith(PRE),
   reservas: (r) => r.id.startsWith(PRE), inscritos: (r) => r.id.startsWith(PRE), auditorio: (r) => r.id.startsWith(PRE),
   incidencias: (r) => r.id.startsWith(PRE), planning: (r) => String(r.nota).startsWith('PRUEBA'), equipo: () => false,
+  // Los festivos de la prueba van en 2031 y con el nombre «PRUEBA»: así nunca toca los festivos de verdad.
+  festivos: (r) => String(r.nombre) === 'PRUEBA',
 };
 async function alta(pc, col, regs) { const hechos = await pc.crearVarios(col, regs.map((r) => ({ id: nuevo(col), ...r }))); for (const r of hechos) modelo[col].set(r.id, r); return hechos; }
 // Solo los campos que cambian, sobre lo que haya en el modelo (el otro ordenador puede haber cambiado otros).
@@ -374,6 +376,19 @@ await fase('Planning: cada uno rellena días distintos a la vez; luego los dos e
 
 // =====================================================================================================
 let C;
+await fase('Festivos: los dos marcan el mismo día a la vez, uno desmarca mientras el otro marca otro', async () => {
+  const dias = ['2031-01-06', '2031-03-19', '2031-12-08', '2031-12-25'];
+  await A.refrescar(['festivos']); await B.refrescar(['festivos']);
+  await Promise.all(dias.map((d) => marcarFestivo(A, d, true, 'PRUEBA')).concat(marcarFestivo(B, dias[0], true, 'PRUEBA')));
+  await Promise.all([marcarFestivo(B, dias[1], false), marcarFestivo(A, '2031-05-01', true, 'PRUEBA')]);
+  const X = ordenador(); await X.cargar();
+  const esperados = ['2031-01-06', '2031-05-01', '2031-12-08', '2031-12-25'];
+  igual(esperados.filter((d) => esFestivo(X, d)), esperados, 'festivos que quedan');
+  comprobar(!esFestivo(X, dias[1]), 'el desmarcado ya no es festivo');
+  // Lo que queda pasa a ser lo esperado (si los dos marcaron a la vez, puede estar dos veces).
+  for (const f of X.lista('festivos').filter(deLaPrueba.festivos)) modelo.festivos.set(f.id, f);
+});
+
 await fase('Un tercer ordenador abre la app: en la hoja está exactamente lo que se hizo', async () => {
   C = ordenador(); await C.cargar({ limpiar: true, vistas: true });
   const ordenado = (l) => [...l].sort((a, b) => a.id.localeCompare(b.id));
@@ -471,6 +486,8 @@ await fase(REAL ? 'Pestañas «… por mes» en Google: sin errores y con los mi
     const filas = r.valueRanges[i].values || [];
     const errores = filas.flat().filter((c) => /^#(ERROR|REF|N\/A|VALUE|NAME|DIV|NUM|NULL)/.test(String(c)) && !OBSERVACIONES.includes(c));
     comprobar(!errores.length, `«${v.hoja}»: sin celdas de error (hay ${errores.length}: ${[...new Set(errores)].slice(0, 3).join(', ')})`);
+    // Sin ningún registro, la pestaña lo dice en vez de enseñar la cabecera.
+    if (!C.lista(v.col).some(valido)) { igual(filas, [['Todavía no hay registros.']], `«${v.hoja}»: sin registros, lo dice`); return; }
     igual(filas[0], v.columnas.map(([t]) => t).filter((t, j) => C.adaptador.cab[v.col].includes(v.columnas[j][1])), `«${v.hoja}»: la cabecera`);
     // Títulos de mes y nº de filas de cada mes.
     const titulos = new Map(); let actual = null;

@@ -1,4 +1,5 @@
-// Planning mensual del equipo: quién trabaja cada mañana y cada tarde, y cuántas horas.
+// Planning mensual del equipo: quién trabaja cada mañana y cada tarde, y cuántas horas. Los días de fiesta salen en
+// rojo y sus horas se cuentan aparte (plus por fiesta).
 import { DIAS, claveMes, iso, diaSemana, diasDelMes, sumarDias, hoyISO, num, fechaLarga, partes, nuevoId } from '../schema.js';
 import { h, tabla, cabecera, modal, intentar, selectorMes, fmt, toast } from '../ui.js';
 import { nombresEquipo, colorDe, persona, nombreCanonico, claveNombre } from '../equipo.js';
@@ -39,10 +40,23 @@ export async function guardarDia(almacen, fecha, turnos) {
   });
 }
 
+export const esFestivo = (almacen, fecha) => almacen.lista('festivos').some((f) => f.fecha === fecha);
+
+// Marca o desmarca un día como festivo. Relee antes: si el otro ordenador ya lo ha marcado, no se repite; al
+// desmarcar se quitan todas las marcas de ese día (por si los dos lo marcaron a la vez).
+export async function marcarFestivo(almacen, fecha, si, nombre = '') {
+  await almacen.refrescar(['festivos']).catch(() => {});
+  const del = almacen.lista('festivos').filter((f) => f.fecha === fecha);
+  if (si && !del.length) await almacen.crear('festivos', { fecha, nombre });
+  if (!si && del.length) await almacen.borrarVarios('festivos', del.map((f) => f.id));
+}
+
 function editarDia(ctx, fecha) {
   const actuales = ctx.almacen.lista('planning').filter((p) => p.fecha === fecha);
   const personas = personasDe(ctx);
   const cerrado = h('input', { type: 'checkbox', id: 'pl-cerrado', checked: actuales.some((p) => p.persona === 'CERRADO') });
+  const eraFestivo = esFestivo(ctx.almacen, fecha);
+  const festivo = h('input', { type: 'checkbox', id: 'pl-festivo', checked: eraFestivo });
   const bloques = {};
   const fila = (t = {}) => {
     // El punto de color sigue al nombre que se escribe
@@ -65,6 +79,7 @@ function editarDia(ctx, fecha) {
   };
   const cuerpo = h('div', { class: 'planning-dia' },
     h('datalist', { id: 'pl-personas' }, personas.map((p) => h('option', { value: p }))),
+    h('label', { class: 'casilla' }, festivo, ' Festivo (sus horas cuentan para el plus por fiesta)'),
     h('label', { class: 'casilla' }, cerrado, ' Museo cerrado este día'),
     bloque('M', 'Mañana'), bloque('T', 'Tarde'));
   const m = modal({
@@ -78,7 +93,10 @@ function editarDia(ctx, fecha) {
           if (persona) turnos.push({ turno, persona: nombreCanonico(ctx, persona), horas: horas === '' ? '' : Number(horas), nota });
         }
         m.cerrar();
-        intentar(() => guardarDia(ctx.almacen, fecha, turnos), 'Planning guardado');
+        intentar(async () => {
+          await guardarDia(ctx.almacen, fecha, turnos);
+          if (festivo.checked !== eraFestivo) await marcarFestivo(ctx.almacen, fecha, festivo.checked);
+        }, 'Planning guardado');
       } }, 'Guardar'),
     ],
   });
@@ -90,6 +108,7 @@ export function render(ctx) {
   const delMes = almacen.lista('planning').filter((p) => claveMes(p.fecha) === clave);
   const porDia = new Map();
   for (const p of delMes) porDia.set(p.fecha, [...(porDia.get(p.fecha) || []), p]);
+  const festivos = new Set(almacen.lista('festivos').map((f) => f.fecha));
 
   // Semanas de lunes a domingo
   const semanas = [];
@@ -112,19 +131,27 @@ export function render(ctx) {
   const celda = (f) => {
     const fuera = claveMes(f) !== clave;
     const turnos = porDia.get(f) || [];
-    const cerrado = turnos.some((p) => p.persona === 'CERRADO');
+    const cerrado = turnos.some((p) => p.persona === 'CERRADO'), fiesta = !fuera && festivos.has(f);
     const grupo = (t, nombre) => {
       const l = turnos.filter((p) => p.turno === t && p.persona !== 'CERRADO');
       return l.length ? h('div', { class: 'pl-turno' }, h('span', { class: 'pl-etq' }, nombre), l.map((p) => h('span', { class: 'pl-persona', title: p.nota || null }, persona(ctx, p.persona, p.horas !== '' ? h('small', {}, ` ${fmt(p.horas)} h`) : null, p.nota ? h('small', {}, ` · ${p.nota}`) : null)))) : null;
     };
-    return h('td', { class: `pl-dia${fuera ? ' fuera' : ''}${f === hoy ? ' hoy' : ''}` },
-      fuera ? null : h('button', { type: 'button', class: 'pl-boton', 'aria-label': `Editar ${fechaLarga(f)}`, onclick: () => editarDia(ctx, f) },
+    return h('td', { class: `pl-dia${fuera ? ' fuera' : ''}${f === hoy ? ' hoy' : ''}${fiesta ? ' festivo' : ''}` },
+      fuera ? null : h('button', { type: 'button', class: 'pl-boton', 'aria-label': `Editar ${fechaLarga(f)}${fiesta ? ' (festivo)' : ''}`, onclick: () => editarDia(ctx, f) },
         h('span', { class: 'pl-num' }, h('span', { class: 'pl-sem' }, DIAS[diaSemana(f)].slice(0, 3)), partes(f).d),
+        fiesta ? h('span', { class: 'etq festivo' }, 'Festivo') : null,
         cerrado ? h('span', { class: 'etq' }, 'Cerrado') : [grupo('M', 'Mañana'), grupo('T', 'Tarde')]));
   };
 
   const horas = new Map();
-  for (const p of delMes) if (p.persona !== 'CERRADO') { const x = horas.get(p.persona) || { persona: p.persona, horas: 0, turnos: 0 }; x.horas += num(p.horas); x.turnos++; horas.set(p.persona, x); }
+  for (const p of delMes) {
+    if (p.persona === 'CERRADO') continue;
+    const x = horas.get(p.persona) || { persona: p.persona, horas: 0, turnos: 0, horasFiesta: 0, turnosFiesta: 0 };
+    x.horas += num(p.horas); x.turnos++;
+    if (festivos.has(p.fecha)) { x.horasFiesta += num(p.horas); x.turnosFiesta++; }
+    horas.set(p.persona, x);
+  }
+  const fiestasMes = [...festivos].filter((f) => claveMes(f) === clave).sort();
 
   return h('div', { class: 'vista' },
     cabecera('Planning', selectorMes(estado, ctx.redibujar)),
@@ -133,7 +160,11 @@ export function render(ctx) {
       h('tbody', {}, semanas.map((s) => h('tr', {}, s.map(celda),
         h('td', { class: 'pl-copiar no-imprimir' }, h('button', { class: 'btn pequeno', type: 'button', title: 'Rellena los días vacíos de esta semana con los turnos de la semana anterior', onclick: () => copiarSemana(s) }, 'Copiar semana anterior'))))))),
     h('section', { class: 'tarjeta estrecha' }, h('h2', {}, 'Horas del mes'),
+      h('p', { class: 'nota' }, fiestasMes.length
+        ? `Festivos: ${fiestasMes.map((f) => partes(f).d).join(', ').replace(/, (\d+)$/, ' y $1')}. Las horas de esos días cuentan para el plus por fiesta.`
+        : 'Este mes no hay festivos marcados (se marcan al editar el día).'),
       horas.size ? tabla([
         { t: 'Persona', v: (x) => persona(ctx, x.persona) }, { t: 'Turnos', v: (x) => x.turnos, clase: 'num' }, { t: 'Horas', v: (x) => fmt(x.horas), clase: 'num' },
+        { t: 'Turnos en festivo', v: (x) => x.turnosFiesta || '—', clase: 'num' }, { t: 'Horas en festivo', v: (x) => (x.turnosFiesta ? fmt(x.horasFiesta) : '—'), clase: 'num' },
       ], [...horas.values()].sort((a, b) => b.horas - a.horas)) : h('p', { class: 'vacio' }, 'Sin turnos este mes. Pulsa un día para rellenarlo.')));
 }

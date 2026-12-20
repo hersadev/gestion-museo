@@ -128,7 +128,9 @@ function marco() {
 // Pantalla a página completa (cargando, error).
 function pantalla(...hijos) { principal = null; raiz.replaceChildren(h('div', { class: 'pantalla' }, h('div', { class: 'tarjeta' }, hijos))); }
 
-const usarModoLocal = () => h('button', { class: 'btn', type: 'button', onclick: () => { if (!guardarConfig({ script: '', clave: '' })) return toast(ERROR_CONFIG, 'error'); location.reload(); } }, 'Cambiar la configuración');
+const usarModoLocal = () => h('button', { class: 'btn', type: 'button', onclick: async () => {
+  if (!await ajustes.confirmarCambioConexion(true)) return;
+  if (!guardarConfig({ script: '', clave: '' })) return toast(ERROR_CONFIG, 'error'); location.reload(); } }, 'Cambiar la configuración');
 
 async function cargar() {
   pantalla(h('p', { class: 'cargando' }, 'Cargando datos…'));

@@ -9,6 +9,8 @@ export const CONFIG = {
   nombre: 'MUDEM',
   // Personas que aparecen como sugerencia en Planning y Reservas (se añaden solas las que ya estén en los datos).
   equipo: ['CRISTINA', 'MARÍA', 'JUANJO'],
+  // Tema de la pantalla en este navegador: 'auto' (el del sistema), 'claro' u 'oscuro'. Se cambia en Ajustes.
+  tema: 'auto',
 };
 
 const CLAVE = 'mudem.config';
@@ -31,3 +33,11 @@ export function guardarConfig(cambios) {
 export const ERROR_CONFIG = 'Este navegador no deja guardar la configuración (¿ventana privada o almacenamiento bloqueado?). Prueba en una ventana normal.';
 
 export function olvidarConfig() { try { localStorage.removeItem(CLAVE); return true; } catch { return false; } }
+
+export const TEMAS = [['auto', 'Automático', 'El mismo que el ordenador'], ['claro', 'Claro'], ['oscuro', 'Oscuro']];
+
+// Cambia el tema de la página al momento (js/tema.js lo pone al cargar).
+export function aplicarTema(tema) {
+  if (tema === 'claro' || tema === 'oscuro') document.documentElement.dataset.tema = tema;
+  else delete document.documentElement.dataset.tema;
+}

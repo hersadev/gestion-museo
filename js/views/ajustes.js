@@ -1,6 +1,6 @@
-// Ajustes: conexión con la hoja de Drive, importación de las plantillas Excel y copias de seguridad.
+// Ajustes: tema de la pantalla, conexión con la hoja de Drive, importación de las plantillas Excel y copias de seguridad.
 import { COLECCIONES, MESES, claveMes, hoyISO, partes, num, fechaValida, fechaCorta } from '../schema.js';
-import { leerConfig, guardarConfig, olvidarConfig, ERROR_CONFIG } from '../config.js';
+import { leerConfig, guardarConfig, olvidarConfig, ERROR_CONFIG, TEMAS, aplicarTema } from '../config.js';
 import { detectar, IMPORTADORES } from '../excel.js';
 import { h, cabecera, formulario, modal, toast, intentar, cargarXLSX, descargar, confirmar, fmt } from '../ui.js';
 import { espacioLocal } from '../store.js';
@@ -199,6 +199,31 @@ function tarjetaEquipo(ctx) {
   return caja;
 }
 
+// --- tema: claro, oscuro o el del sistema; se guarda solo en este navegador ---
+function tarjetaTema(cfg) {
+  const f = formulario([{ k: 'tema', etiqueta: 'Tema', tipo: 'botones', opciones: TEMAS, ancho: 4 }], { tema: cfg.tema });
+  f.control('tema').addEventListener('change', () => {
+    const tema = f.leer().tema;
+    aplicarTema(tema);
+    if (!guardarConfig({ tema })) toast(ERROR_CONFIG, 'error');
+  });
+  return h('section', { class: 'tarjeta' },
+    h('h2', {}, 'Apariencia'),
+    f.el,
+    h('p', { class: 'nota' }, 'Con «Automático» la app se pone oscura cuando el ordenador está en modo oscuro. Se guarda solo en este navegador.'));
+}
+
+// Cambiar o quitar una conexión que ya funciona deja a este navegador sin los datos del equipo: se pide dos veces.
+export async function confirmarCambioConexion(desconectar) {
+  const primero = desconectar
+    ? 'Vas a quitar la conexión con la hoja de Drive. Este navegador pasará a modo local y dejará de ver los datos del equipo. ¿Seguir?'
+    : 'Vas a cambiar la dirección del script o la clave de la hoja de Drive. Si no son las correctas, este navegador dejará de ver los datos del equipo. ¿Seguir?';
+  if (!await confirmar(primero, 'Sí, cambiar')) return false;
+  return confirmar(desconectar
+    ? '¿Seguro? Para volver a conectarlo hará falta otra vez la dirección del script y la clave (en la hoja: menú MUDEM → Ver la clave de la app).'
+    : '¿Seguro? Comprueba que la dirección y la clave son las de la hoja del museo antes de guardarlas.', desconectar ? 'Quitar la conexión' : 'Guardar la conexión');
+}
+
 export function render(ctx) {
   const { almacen } = ctx;
   const cfg = leerConfig();
@@ -214,12 +239,18 @@ export function render(ctx) {
   const guardar = async () => {
     if (probando) return;
     const v = f.leer(), script = String(v.script).trim(), clave = String(v.clave).trim();
+    const habia = !!(cfg.script || cfg.clave), cambia = script !== cfg.script || clave !== cfg.clave;
     // Las dos vacías: vuelve al modo local.
-    if (!script && !clave) { if (!guardarConfig({ script: '', clave: '' })) return toast(ERROR_CONFIG, 'error'); return location.reload(); }
+    if (!script && !clave) {
+      if (habia && !await confirmarCambioConexion(true)) return;
+      if (!guardarConfig({ script: '', clave: '' })) return toast(ERROR_CONFIG, 'error');
+      return location.reload();
+    }
     if (!esScript(script)) return toast('La dirección del script es la que da Google al implementarlo: empieza por https://script.google.com/ y termina en /exec', 'error');
     if (!clave) return toast('Falta la clave: en la hoja, menú MUDEM → Ver la clave de la app', 'error');
     probando = true;
     try {
+      if (habia && cambia && !await confirmarCambioConexion(false)) return;
       // Antes de guardar, se comprueba que el script contesta y que la clave vale.
       await new ScriptHoja(script, clave).api('', { params: { fields: 'properties.title' } });
       if (!guardarConfig({ script, clave })) return toast(ERROR_CONFIG, 'error');
@@ -306,5 +337,5 @@ export function render(ctx) {
     h('div', { class: 'acciones' },
       h('button', { class: 'btn peligro', type: 'button', onclick: olvidar }, google ? 'Olvidar este navegador' : 'Borrar los datos de este navegador')));
 
-  return h('div', { class: 'vista estrecha' }, cabecera('Ajustes'), tarjetaEquipo(ctx), conexion, importacion, seguridad, navegador);
+  return h('div', { class: 'vista estrecha' }, cabecera('Ajustes'), tarjetaEquipo(ctx), tarjetaTema(cfg), conexion, importacion, seguridad, navegador);
 }

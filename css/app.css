@@ -6,8 +6,18 @@
   --radio: 8px; --sombra: 0 1px 2px rgb(40 30 20 / .06);
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+/* Tema oscuro: el del sistema (Ajustes → Tema: Automático) o elegido a mano. Al imprimir, siempre el claro. */
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    --fondo: #171513; --superficie: #211e1b; --superficie-2: #1b1917;
+    --tinta: #efe9e1; --tinta-2: #ada397; --borde: #37322d; --borde-fuerte: #5a524a;
+    --acento: #e59a7f; --acento-fuerte: #f0b29c; --sobre-acento: #2a120a; --acento-suave: #3a251d;
+    --ok: #7fd0a2; --ok-suave: #1c3327; --aviso: #ecc566; --aviso-suave: #3a2f12; --error: #f19a91; --error-suave: #3d1e1b; --sobre-error: #2a0f0c;
+    --sombra: none; color-scheme: dark;
+  }
+}
+@media screen {
+  :root[data-tema="oscuro"] {
     --fondo: #171513; --superficie: #211e1b; --superficie-2: #1b1917;
     --tinta: #efe9e1; --tinta-2: #ada397; --borde: #37322d; --borde-fuerte: #5a524a;
     --acento: #e59a7f; --acento-fuerte: #f0b29c; --sobre-acento: #2a120a; --acento-suave: #3a251d;

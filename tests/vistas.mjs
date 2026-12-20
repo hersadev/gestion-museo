@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { hojaFalsa, conSesion } from './hoja-falsa.mjs';
 import { Google, AdaptadorSheets } from '../js/sheets.js';
 import { Almacen } from '../js/store.js';
-import { VISTAS, formulaVista } from '../js/vistas.js';
+import { VISTAS, formulaVista, paraLaHoja, usaPuntoYComa, FUNCIONES } from '../js/vistas.js';
 import { COLECCIONES } from '../js/schema.js';
 
 Google.espera = 1;
@@ -14,8 +14,11 @@ conSesion();
 const ordenador = () => new Almacen(new AdaptadorSheets(new Google('cliente'), 'ID'));
 const NOMBRES = VISTAS.map((v) => v.hoja);
 
-// Paréntesis y comillas cuadrados, sin «;» de fuera de un texto (la API quiere la sintaxis en inglés, con comas).
+// Paréntesis y comillas cuadrados, sin «;» de fuera de un texto (se escriben con comas: paraLaHoja las cambia si la
+// hoja lo pide) y solo con funciones que existen en Google Sheets.
 function revisar(f, quien) {
+  const fuera = f.replace(/"(?:[^"]|"")*"|'[^']*'/g, '""');
+  for (const [, fn] of fuera.matchAll(/([A-Z][A-Z0-9.]*)\(/g)) assert.ok(FUNCIONES.includes(fn), `${quien}: «${fn}» no está en la lista de funciones de Google Sheets`);
   let nivel = 0, enTexto = false, sinCerrar = false;
   for (const ch of f) {
     if (ch === '"') enTexto = !enTexto;
@@ -90,6 +93,38 @@ function revisar(f, quien) {
   assert.ok(!NOMBRES.some((n) => f.hojas.has(n)), 'no ha creado nada a medias');
   await a.crear('visitantes', { fecha: '2026-12-19', visitantes: 1 });
   assert.equal(a.lista('visitantes').length, 1, 'y se puede trabajar');
+}
+
+// 6. Hoja en español (la que crea la app): Google quiere «;» entre los argumentos, en las fórmulas y en el formato
+//    condicional; con comas, las fórmulas dan #ERROR! y el formato se rechaza (y con él la protección).
+{
+  const f = hojaFalsa({}, { locale: 'es_ES' }); globalThis.fetch = f.fetch;
+  const a = ordenador();
+  await a.cargar({ limpiar: true, vistas: true });
+  for (const v of VISTAS) {
+    const h = f.hojas.get(v.hoja), formula = h.filas[0]?.[0];
+    assert.notEqual(formula, '#ERROR!', `«${v.hoja}»: Google entiende la fórmula`);
+    assert.equal(formula, paraLaHoja(formulaVista(v, a.adaptador.cab[v.col]), true), `«${v.hoja}»: la fórmula con «;»`);
+    assert.ok(formula.includes('"Mañana"') || !formula.includes('Mañana'), 'los textos no cambian');
+    assert.equal(h.formato.length, 5, `«${v.hoja}»: con su formato y su protección`);
+  }
+  assert.equal(paraLaHoja(`=SPLIT(x, ", |") & 'Mi, hoja'!A1`, true), `=SPLIT(x; ", |") & 'Mi, hoja'!A1`, 'ni los textos ni los nombres de pestaña');
+  assert.equal(paraLaHoja('=SUM(1, 2)', false), '=SUM(1, 2)', 'en inglés se quedan las comas');
+  assert.ok(usaPuntoYComa('es_ES') && usaPuntoYComa('de_DE') && !usaPuntoYComa('en_US') && !usaPuntoYComa('en_GB') && !usaPuntoYComa(undefined), 'idiomas con «;»');
+}
+
+// 7. Una hoja a la que se le crearon las pestañas de lectura cuando Google rechazaba el formato (sin formato ni
+//    protección, con la fórmula en #ERROR!): al abrir la app se arreglan, y la vez siguiente ya no se toca el formato.
+{
+  const f = hojaFalsa(Object.fromEntries(NOMBRES.map((n) => [n, [['#ERROR!']]])), { locale: 'es_ES' }); globalThis.fetch = f.fetch;
+  for (const n of NOMBRES) f.hojas.get(n).formato = [];
+  await ordenador().cargar({ vistas: true });
+  for (const n of NOMBRES) {
+    assert.notEqual(f.hojas.get(n).filas[0][0], '#ERROR!', `«${n}»: fórmula arreglada`);
+    assert.equal(f.hojas.get(n).formato.length, 5, `«${n}»: recupera el formato y la protección`);
+  }
+  await ordenador().cargar({ vistas: true });
+  for (const n of NOMBRES) assert.equal(f.hojas.get(n).formato.length, 5, `«${n}»: no repite el formato`);
 }
 
 console.log(`Pestañas de lectura: todo correcto (${NOMBRES.join(', ')}).`);

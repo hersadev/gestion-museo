@@ -2,13 +2,20 @@
 // «ordenadores» de una prueba, como la hoja de Drive real.
 //   const falsa = hojaFalsa({ Auditorio: [['id', …], …] }); globalThis.fetch = falsa.fetch;
 //   const p = falsa.retener((metodo, ruta, cuerpo) => …); await p.llegada; … ; p.soltar();
+//   hojaFalsa({}, { locale: 'es_ES' }): como Google en una hoja en español, una fórmula con comas entre los argumentos
+//   da «#ERROR!» y una regla de formato condicional con comas se rechaza (400).
 // retener() deja en espera la primera petición que cumpla la condición, para forzar que dos ordenadores se crucen.
 import assert from 'node:assert/strict';
 
 const indiceColumna = (letras) => [...letras].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
 const vacia = (v) => v === '' || v == null;
 
-export function hojaFalsa(inicial = {}) {
+// Una coma fuera de un texto o del nombre de una pestaña: separador de argumentos.
+const comaFuera = (f) => { let c = ''; for (const ch of String(f)) { if (c) { if (ch === c) c = ''; } else if (ch === '"' || ch === "'") c = ch; else if (ch === ',') return true; } return false; };
+
+export function hojaFalsa(inicial = {}, { locale = 'en_US' } = {}) {
+  const puntoYComa = new Intl.NumberFormat(locale.replace(/_/g, '-')).format(1.5).includes(',');
+  const malSeparada = (f) => puntoYComa && comaFuera(f);
   const hojas = new Map(); // título → { id, filas: [[…]] }
   let sigId = 1;
   const peticiones = [], esperas = [];
@@ -25,7 +32,7 @@ export function hojaFalsa(inicial = {}) {
 
   function responder(u, ruta, metodo, cuerpo) {
     const ok = (j) => ({ ok: true, status: 200, json: async () => j });
-    if (ruta === '' && metodo === 'GET') return ok({ properties: { title: 'BD' }, sheets: [...hojas].map(([title, h]) => ({ properties: { sheetId: h.id, title } })) });
+    if (ruta === '' && metodo === 'GET') return ok({ properties: { title: 'BD', locale }, sheets: [...hojas].map(([title, h]) => ({ properties: { sheetId: h.id, title }, ...(h.formato?.includes('addProtectedRange') ? { protectedRanges: [{ protectedRangeId: h.id }] } : {}) })) });
     // Como Google: si una petición del lote falla, no se aplica ninguna.
     const copia = ruta === ':batchUpdate' ? structuredClone([...hojas]) : null;
     if (ruta === ':batchUpdate') try {
@@ -41,11 +48,13 @@ export function hojaFalsa(inicial = {}) {
           const r = q.updateCells.range, h = porId(r.sheetId);
           if (!q.updateCells.rows) { h.filas.length = Math.min(h.filas.length, r.startRowIndex); return {}; }
           // Una fórmula se guarda tal cual (la hoja falsa no la calcula).
-          q.updateCells.rows.forEach((f, i) => f.values.forEach((v, j) => { const u = v.userEnteredValue; (h.filas[r.startRowIndex + i] ||= [])[r.startColumnIndex + j] = u.formulaValue ?? u.stringValue ?? u.numberValue; }));
+          // Como Google: una fórmula con los separadores que no son los del idioma de la hoja se guarda, pero da #ERROR!.
+          q.updateCells.rows.forEach((f, i) => f.values.forEach((v, j) => { const u = v.userEnteredValue; (h.filas[r.startRowIndex + i] ||= [])[r.startColumnIndex + j] = u.formulaValue != null && malSeparada(u.formulaValue) ? '#ERROR!' : u.formulaValue ?? u.stringValue ?? u.numberValue; }));
           return {};
         }
         // Formato: no cambia los valores; se apunta para poder comprobarlo.
         const formato = ['repeatCell', 'updateDimensionProperties', 'addConditionalFormatRule', 'addProtectedRange'].find((k) => q[k]);
+        if (q.addConditionalFormatRule?.rule.booleanRule.condition.values.some((v) => malSeparada(v.userEnteredValue))) throw Object.assign(new Error('Invalid ConditionValue.userEnteredValue'), { status: 400 });
         if (formato) { const r = q[formato].range || q[formato].rule?.ranges[0] || q[formato].protectedRange?.range; porId(r.sheetId).formato.push(formato); return {}; }
         if (q.deleteDuplicates) {
           // Como Google: sin columnas de comparación se compara la fila entera, sin distinguir mayúsculas.

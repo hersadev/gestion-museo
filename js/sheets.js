@@ -12,7 +12,7 @@
 // Las filas «(borrado)», todas iguales, se quitan al abrir la app con una sola petición de Google que elimina
 // filas repetidas (deleteDuplicates): va por contenido, no por número de fila, así que no puede quitar otra.
 import { COLECCIONES } from './schema.js';
-import { BORRADO, letra, VISTAS, formulaVista, propiedadesVista, formatoVista } from './vistas.js';
+import { BORRADO, letra, VISTAS, formulaVista, propiedadesVista, formatoVista, usaPuntoYComa, paraLaHoja } from './vistas.js';
 
 export { BORRADO };
 
@@ -136,9 +136,14 @@ export class AdaptadorSheets {
   // Al abrir la app (no en cada actualización): limpiar quita de la hoja las filas borradas y vistas prepara
   // las pestañas de lectura.
   async cargar({ limpiar = false, vistas = false } = {}) {
-    const meta = await this.#api('', { params: { fields: 'properties.title,sheets.properties(sheetId,title)' } });
+    const meta = await this.#api('', { params: { fields: 'properties(title,locale),sheets(properties(sheetId,title),protectedRanges(protectedRangeId))' } });
     this.titulo = meta.properties?.title || '';
-    for (const s of meta.sheets || []) this.hojaId[s.properties.title] = s.properties.sheetId;
+    this.puntoYComa = usaPuntoYComa(meta.properties?.locale);
+    this.protegidas = new Set();
+    for (const s of meta.sheets || []) {
+      this.hojaId[s.properties.title] = s.properties.sheetId;
+      if (s.protectedRanges?.length) this.protegidas.add(s.properties.title);
+    }
 
     // Pestañas que faltan: se crean.
     const faltan = Object.entries(COLECCIONES).filter(([, def]) => !(def.hoja in this.hojaId));
@@ -154,16 +159,21 @@ export class AdaptadorSheets {
   }
 
   // Crea las pestañas de lectura que falten (ver vistas.js) y escribe sus fórmulas con las columnas de ahora.
+  // Les da formato a las nuevas y a las que no lo tengan: el formato va en un solo envío con la protección, así que
+  // una pestaña sin protección es que se quedó sin formato (p. ej. porque Google lo rechazó antes de existir
+  // paraLaHoja). Si alguien le quita la protección a mano, se le vuelve a poner con el formato al abrir la app.
   async #prepararVistas() {
     const faltan = VISTAS.filter((v) => !(v.hoja in this.hojaId));
     if (faltan.length) {
       const r = await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: faltan.map((v) => ({ addSheet: { properties: propiedadesVista(v) } })) } });
       r.replies.forEach((rep, i) => { this.hojaId[faltan[i].hoja] = rep.addSheet.properties.sheetId; });
     }
+    const sinFormato = VISTAS.filter((v) => faltan.includes(v) || !this.protegidas.has(v.hoja));
     const formulas = VISTAS.map((v) => ({ updateCells: {
       range: { sheetId: this.hojaId[v.hoja], startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 },
-      rows: [{ values: [{ userEnteredValue: { formulaValue: formulaVista(v, this.cab[v.col]) } }] }], fields: 'userEnteredValue' } }));
-    await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: [...faltan.flatMap((v) => formatoVista(this.hojaId[v.hoja])), ...formulas] } });
+      rows: [{ values: [{ userEnteredValue: { formulaValue: paraLaHoja(formulaVista(v, this.cab[v.col]), this.puntoYComa) } }] }], fields: 'userEnteredValue' } }));
+    await this.#api(':batchUpdate', { metodo: 'POST', cuerpo: { requests: [...sinFormato.flatMap((v) => formatoVista(this.hojaId[v.hoja], this.puntoYComa)), ...formulas] } });
+    for (const v of sinFormato) this.protegidas.add(v.hoja);
   }
 
   // Lee de nuevo solo esas pestañas (todas en una petición).

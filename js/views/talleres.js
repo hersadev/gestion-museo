@@ -1,4 +1,4 @@
-// Talleres: actividades con plazas e inscripción previa (talleres familiares, escape rooms…).
+// Talleres: actividades con plazas e inscripción previa (talleres escolares y familiares, escape rooms…).
 // Se guardan como reservas, así que también salen en Reservas y cuentan en las estadísticas del informe.
 // Al pasar lista, cada inscripción que se presenta crea su registro en Visitantes de ese día.
 import { CODIGOS, DIAS, claveMes, iso, diaSemana, partes, hoyISO, num, fechaLarga, turnoDeHora } from '../schema.js';
@@ -7,6 +7,12 @@ import { h, formulario, tabla, cabecera, vacio, modal, confirmar, intentar, sele
 import { nombresEquipo } from '../equipo.js';
 
 export const esTaller = (r) => r.tipo === 'TALLER' || num(r.plazas) > 0;
+
+// Escolares (normalmente sin acompañante) o familiares (con acompañante). Los talleres de antes no lo tienen
+// apuntado: se deduce de si vienen acompañados.
+export const PUBLICOS = [['escolar', 'Escolar'], ['familiar', 'Familiar']];
+export const publicoDe = (t) => (t.publico === 'escolar' || t.publico === 'familiar' ? t.publico : t.acompanados === 'si' ? 'familiar' : 'escolar');
+const nombrePublico = (t) => (publicoDe(t) === 'escolar' ? 'Escolar' : 'Familiar');
 
 const unicos = (l) => [...new Set(l.map((x) => String(x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 const opciones = (campo) => CODIGOS[campo].map(([c, t]) => [c, c === t ? c : `${c} · ${t}`, t]);
@@ -120,6 +126,7 @@ function editarTaller(ctx, taller, alGuardar) {
     { k: 'hora', etiqueta: 'Hora', tipo: 'time', ancho: 1, obligatorio: true },
     { k: 'plazas', etiqueta: 'Plazas (participantes)', tipo: 'number', min: 1, max: 500, paso: 1, entero: true, ancho: 1, obligatorio: true },
     { k: 'guia', etiqueta: 'Quién lo imparte', lista: equipo, ancho: 1 },
+    { k: 'publico', etiqueta: 'Público', tipo: 'botones', opciones: PUBLICOS, ancho: 2, inicial: nuevo ? '' : publicoDe(taller), obligatorio: true },
     { k: 'acompanados', etiqueta: '¿Tienen que venir acompañados?', tipo: 'botones', opciones: [['no', 'No'], ['si', 'Sí']], ancho: 2, inicial: 'no' },
     { k: 'maxAcompanantes', etiqueta: 'Máx. acompañantes', tipo: 'number', min: 1, max: 10, paso: 1, entero: true, ancho: 1, inicial: 1 },
     { k: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: [['confirmada', 'Programado'], ['pendiente', 'Por confirmar'], ['cancelada', 'Cancelado']], ancho: 1, inicial: 'confirmada' },
@@ -142,6 +149,14 @@ function editarTaller(ctx, taller, alGuardar) {
   };
   f.control('acompanados').addEventListener('change', alAcompanados);
   alAcompanados();
+  // En un taller nuevo, el público propone si vienen acompañados: los escolares no, los familiares sí.
+  let acompTocado = !nuevo;
+  f.control('acompanados').addEventListener('change', () => { acompTocado = true; });
+  f.control('publico').addEventListener('change', () => {
+    if (acompTocado) return;
+    f.poner('acompanados', f.control('publico').leer() === 'familiar' ? 'si' : 'no');
+    alAcompanados();
+  });
 
   const err = h('p', { class: 'error', role: 'alert' });
   const guardar = async () => {
@@ -226,7 +241,7 @@ export function abrirTaller(ctx, taller) {
     const cabeza = h('div', { class: 'ficha-cabeza' },
       h('p', { class: 'ficha-cuando' }, h('strong', {}, fechaLarga(t.fecha)), t.hora ? ` · ${t.hora}` : '', t.guia ? ` · lo imparte ${t.guia}` : ''),
       t.descripcion ? h('p', { class: 'ficha-desc' }, t.descripcion) : null,
-      h('div', { class: 'ficha-etqs' }, estadoTaller(almacen, t, hoy),
+      h('div', { class: 'ficha-etqs' }, estadoTaller(almacen, t, hoy), h('span', { class: 'etq' }, nombrePublico(t)),
         conAcomp ? h('span', { class: 'etq' }, `Con acompañante · máx. ${maxA} por participante`) : h('span', { class: 'etq' }, 'Sin acompañante')),
       !plazas ? h('p', { class: 'plazas-texto' }, h('strong', {}, `${fmt(r.inscritos)} inscritos`), ' · sin límite de plazas (puedes ponerlo en «Editar taller»)') : h('div', { class: 'plazas' },
         h('div', { class: 'plazas-texto' }, h('strong', {}, `${fmt(r.inscritos)} de ${fmt(plazas)} plazas`),
@@ -350,9 +365,16 @@ export function render(ctx) {
         h('span', { class: 'taller-etqs' }, t.acompanados === 'si' ? h('span', { class: 'etq' }, 'Con acompañante') : null, estadoTaller(almacen, t, hoy))));
   };
 
+  const bloque = ([publico, nombre]) => {
+    const l = lista.filter((t) => publicoDe(t) === publico);
+    return h('section', { class: 'bloque-talleres' },
+      h('h2', {}, `Talleres ${nombre.toLowerCase()}es`, h('span', { class: 'contador' }, `${fmt(l.length)} ${l.length === 1 ? 'taller' : 'talleres'}`)),
+      l.length ? h('div', { class: 'talleres' }, l.map(tarjeta)) : vacio(`No hay talleres ${nombre.toLowerCase()}es este mes.`));
+  };
+
   return h('div', { class: 'vista' },
     cabecera('Talleres', selectorMes(estado, ctx.redibujar), h('button', { class: 'btn primario', type: 'button', onclick: nuevo }, '+ Nuevo taller')),
-    lista.length ? h('div', { class: 'talleres' }, lista.map(tarjeta)) : vacio('No hay talleres este mes. Crea uno con «Nuevo taller».'),
+    lista.length ? PUBLICOS.map(bloque) : vacio('No hay talleres este mes. Crea uno con «Nuevo taller».'),
     h('p', { class: 'nota' }, 'Los talleres también aparecen en Reservas y cuentan en las estadísticas del mes. Al pasar lista, quienes vienen se apuntan solos en Visitantes.'));
 }
 

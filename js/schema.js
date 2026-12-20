@@ -12,8 +12,9 @@ export const COLECCIONES = {
   reservas: {
     hoja: 'Reservas',
     // Los talleres son reservas con plazas: descripción, límite, si vienen acompañados y cómo se apuntan en Visitantes (vis*).
+    // publico: escolar / familiar (vacío en los talleres de antes: ver publicoDe en js/views/talleres.js).
     campos: ['id', 'fecha', 'hora', 'tipo', 'actividad', 'centro', 'curso', 'localidad', 'contacto', 'email', 'telefono', 'previstos', 'reales', 'atendio', 'guia', 'idioma', 'estado', 'observaciones',
-      'descripcion', 'plazas', 'acompanados', 'maxAcompanantes', 'visEdad', 'visConocido', 'visCategoria', 'visContacto'],
+      'descripcion', 'plazas', 'acompanados', 'maxAcompanantes', 'visEdad', 'visConocido', 'visCategoria', 'visContacto', 'publico'],
     numericos: ['previstos', 'reales', 'plazas', 'maxAcompanantes'],
   },
   inscritos: {

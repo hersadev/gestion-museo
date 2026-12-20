@@ -141,6 +141,25 @@ cada registro (id, fechas que existan, números) y enseña cuántos descarta ant
 no traiga se queda como está. Las copias llevan los datos personales de las inscripciones: `copia-*.json` está en
 `.gitignore`, igual que los Excel, CSV y PDF.
 
+## Instalarla en el teléfono
+
+La web publicada se puede instalar como una aplicación más, con su icono en la pantalla de inicio y sin la barra
+del navegador:
+
+- **Android (Chrome):** abrir la web, menú ⋮ → **Instalar aplicación** (o **Añadir a pantalla de inicio**).
+- **iPhone / iPad (Safari):** abrir la web, botón **Compartir** → **Añadir a pantalla de inicio**.
+- **Ordenador (Chrome o Edge):** el icono de instalar que sale a la derecha de la barra de direcciones.
+
+En iPhone y iPad la aplicación instalada no comparte lo guardado con Safari: la primera vez hay que volver a poner
+en **Ajustes** la dirección del script y la clave (y, en modo local, sus datos no son los de Safari). En Android
+se usa lo mismo que en Chrome.
+
+Lo hacen posible [manifest.webmanifest](manifest.webmanifest) (nombre, colores e iconos de [iconos/](iconos/)) y
+[sw.js](sw.js), que guarda una copia de los archivos de la web para poder abrirla sin conexión. Siempre pide
+primero a la red, así que con conexión se usa la última versión publicada; la copia solo sale si la red falla.
+No guarda ningún dato: lo que va al script de la hoja pasa sin tocarlo, y sin conexión la app avisa de que no ha
+podido cargar los datos, como hasta ahora.
+
 ## Publicarla en GitHub Pages
 
 1. Crear un repositorio y subir esta carpeta.
@@ -161,6 +180,9 @@ se añade otro servicio, hay que añadirlo allí.
 
 ```
 index.html          página única
+manifest.webmanifest  nombre, colores e iconos para instalarla en el teléfono
+sw.js               service worker: copia de los archivos de la web para abrirla sin conexión
+iconos/             iconos de la aplicación instalada
 css/app.css         estilos (claro y oscuro)
 js/config.js        nombre y nombres iniciales del equipo (la conexión va en Ajustes)
 js/equipo.js        equipo y colores del planning

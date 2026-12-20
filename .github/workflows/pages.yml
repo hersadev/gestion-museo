@@ -33,7 +33,7 @@ jobs:
         run: |
           V="${GITHUB_SHA::7}"
           mkdir _site
-          cp -R index.html .nojekyll css js vendor _site/
+          cp -R index.html .nojekyll manifest.webmanifest sw.js iconos css js vendor _site/
           sed -i -E "s#(href=\"css/app\.css)\"#\1?v=$V\"#; s#(src=\"js/app\.js)\"#\1?v=$V\"#" _site/index.html
           find _site/js -name '*.js' -exec sed -i -E "s#(from '\.\.?/[^'?]+\.js)'#\1?v=$V'#g" {} +
           grep -q "app.js?v=$V" _site/index.html

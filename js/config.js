@@ -40,4 +40,5 @@ export const TEMAS = [['auto', 'Automático', 'El mismo que el ordenador'], ['cl
 export function aplicarTema(tema) {
   if (tema === 'claro' || tema === 'oscuro') document.documentElement.dataset.tema = tema;
   else delete document.documentElement.dataset.tema;
+  globalThis.mudemColorBarra?.(tema);
 }

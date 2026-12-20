@@ -162,6 +162,8 @@ function arrancar() {
     document.addEventListener('visibilitychange', () => { if (libre() && Date.now() - ctx.almacen.cargadoEn >= CADA - 1000) recargar(false, true); });
   }
   cargar();
+  // Para poder instalarla en el teléfono y abrirla sin conexión (ver sw.js). Si el navegador no lo deja, nada cambia.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
 arrancar();

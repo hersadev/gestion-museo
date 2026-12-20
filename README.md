@@ -180,6 +180,7 @@ node tests/dos-ordenadores.mjs  # dos ordenadores a la vez contra la misma hoja 
 node tests/vistas.mjs         # pestañas de lectura: se crean, leen las columnas correctas y no estorban
 node tests/festivos.mjs       # festivos: los días en rojo del Excel, marcarlos desde dos ordenadores e importarlos
 node tests/notas.mjs          # notas del mes: del Excel, desde dos ordenadores a la vez y al importar
+node tests/importar-fechas.mjs  # Datos Estadísticos: un día escrito sin su fecha no se suma al anterior
 node tests/estadisticas.mjs   # espacios (también los de información) e incidencias en Estadísticas
 node tests/excel-anio.mjs     # Excel del año: una hoja por mes, igual que la del mes, y se vuelve a importar igual
 node tests/ano-completo.mjs   # un año entero con dos ordenadores a la vez: todo lo apuntado, cruzado y comprobado

@@ -1,7 +1,7 @@
 // Lectura de las plantillas Excel que se usaban hasta ahora (Datos Estadísticos, Reservas, Auditorio, Planning)
 // y exportación de la hoja mensual de datos estadísticos con el formato de siempre.
 // Recibe la librería SheetJS como parámetro para poder usarse igual en el navegador y en las pruebas.
-import { CODIGOS, MESES, DIAS, iso, pad, partes, diaSemana, nuevoId, num, turnoDeHora, claveMes, fechaValida } from './schema.js';
+import { CODIGOS, MESES, DIAS, iso, pad, partes, diaSemana, sumarDias, nuevoId, num, turnoDeHora, claveMes, fechaValida } from './schema.js';
 import { normaliza } from './geo.js';
 
 const txt = (c) => (c && c.v != null ? String(c.v).trim() : '');
@@ -60,6 +60,9 @@ function codigo(campo, valor, aviso) {
 }
 
 // ---------- Datos Estadísticos ----------
+// Número de cada día de la semana (0 = domingo), por su nombre sin tildes.
+const NUM_DIA = Object.fromEntries(DIAS.map((d, i) => [normaliza(d), i]));
+
 export function importarEstadisticos(XLSX, wb, anioDef) {
   const registros = [], avisos = [], totales = [];
   for (const nombre of wb.SheetNames) {
@@ -74,6 +77,18 @@ export function importarEstadisticos(XLSX, wb, anioDef) {
         const corregida = iso(partes(nueva).y, mesHoja, partes(nueva).d);
         avisos.push(`${nombre}, fila ${f + 1}: la fecha ${nueva} no es de ${nombre}; se importa como ${corregida}`);
         nueva = corregida;
+      }
+      // El nombre del día sin su fecha (se olvidó escribirla): es el siguiente día con ese nombre, dentro del mes.
+      // Si no, sus registros se sumarían al día anterior.
+      const nombreDia = normaliza(txt(c(0)));
+      if (!nueva && nombreDia in NUM_DIA && mesHoja) {
+        const anio = fecha ? partes(fecha).y : anioDef;
+        const desde = fecha && partes(fecha).m === mesHoja ? fecha : sumarDias(iso(anio, mesHoja, 1), -1);
+        const cand = Array.from({ length: 7 }, (_, i) => sumarDias(desde, i + 1)).find((x) => diaSemana(x) === NUM_DIA[nombreDia]);
+        if (cand && partes(cand).m === mesHoja) {
+          nueva = cand;
+          avisos.push(`${nombre}, fila ${f + 1}: «${txt(c(0))}» sin fecha; se toma el ${partes(cand).d} (el siguiente ${txt(c(0)).toLowerCase()} del mes)`);
+        } else avisos.push(`${nombre}, fila ${f + 1}: «${txt(c(0))}» sin fecha y no se sabe qué día es; sus registros van con el día anterior`);
       }
       if (nueva) fecha = nueva;
       const F = c(5);

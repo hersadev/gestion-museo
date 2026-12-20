@@ -51,7 +51,20 @@ if (REAL) {
   globalThis.fetch = (u, o) => { peticiones++; return falsa.fetch(u, o); };
 }
 const nueva = () => (REAL ? new ScriptHoja(process.env.SCRIPT, process.env.CLAVE) : conexion());
-const ordenador = () => new Almacen(new AdaptadorSheets(nueva()));
+// Vigía: los registros de Visitantes que vienen de un taller (con origen) solo los crea «pasar lista», en la fase de
+// talleres. Si aparece uno en otra fase, se apunta como fallo con la traza de quién lo creó.
+let faseActual = '';
+const ordenador = () => {
+  const ad = new AdaptadorSheets(nueva()), crear = ad.crear.bind(ad);
+  ad.crear = (col, regs) => {
+    if (col === 'visitantes' && regs.some((r) => r.origen) && !faseActual.startsWith('Talleres')) {
+      fallos.push(`se crean visitantes de taller fuera de la fase de talleres (${faseActual})`);
+      console.log(`    ✗ se crean visitantes de taller en «${faseActual}»: ${regs.map((r) => `${r.id} ← ${r.origen}`).join(', ')}\n${new Error().stack}`);
+    }
+    return crear(col, regs);
+  };
+  return new Almacen(ad);
+};
 const api = (ruta, op) => nueva().api(ruta, op);
 
 // ---------- informe ----------
@@ -63,6 +76,7 @@ const SOLO_VISTAS = process.argv.includes('--vistas');
 async function fase(nombre, fn) {
   if (SOLO_VISTAS && !nombre.startsWith('Pestañas')) return;
   const t0 = Date.now(), f0 = fallos.length;
+  faseActual = nombre;
   console.log(`\n▸ ${nombre}`);
   try { await fn(); } catch (e) { fallos.push(`${nombre}: ${e.message}`); console.log(`    ✗ se ha parado con un error: ${e.stack}`); }
   console.log(`    ${fallos.length === f0 ? '✓ bien' : `✗ ${fallos.length - f0} fallo(s)`} · ${((Date.now() - t0) / 1000).toFixed(1)} s · ${peticiones} peticiones en total`);

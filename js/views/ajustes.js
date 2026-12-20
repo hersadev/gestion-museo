@@ -5,6 +5,7 @@ import { detectar, IMPORTADORES } from '../excel.js';
 import { h, cabecera, formulario, modal, toast, intentar, cargarXLSX, descargar, confirmar, fmt } from '../ui.js';
 import { espacioLocal } from '../store.js';
 import { ScriptHoja } from '../sheets.js';
+import { conExtras } from '../espacios.js';
 import { equipo, asegurarEquipo, siguienteColor, normNombre, claveNombre, colorValido, conColor, PALETA } from '../equipo.js';
 
 const NOMBRES = { visitantes: 'Datos estadísticos (visitantes)', reservas: 'Reservas', auditorio: 'Auditorio', planning: 'Planning' };
@@ -88,8 +89,10 @@ async function importar(ctx, archivos) {
         let repetidos = 0;
         const ok = await intentar(() => ctx.almacen.lote(async () => {
           // Con lo último de la hoja: lo que haya apuntado otro ordenador en otros meses se conserva.
-          await ctx.almacen.refrescar([...new Set(validos.map((l) => l.tipo).concat('inscritos', 'festivos', 'notas'))]);
+          await ctx.almacen.refrescar([...new Set(validos.map((l) => l.tipo).concat('inscritos', 'festivos', 'notas', 'espaciosMes'))]);
           for (const l of validos) {
+            // Las visitas cuyas observaciones nombran un espacio extra de su mes lo llevan marcado.
+            if (l.tipo === 'visitantes') l.registros = conExtras(l.registros, ctx.almacen.lista('espaciosMes'));
             const c = combinar(ctx, l);
             repetidos += c.repetidos;
             await ctx.almacen.reemplazar(l.tipo, c.lista);

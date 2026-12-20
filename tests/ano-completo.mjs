@@ -106,6 +106,7 @@ const deLaPrueba = {
   // Los festivos de la prueba van en 2031 y con el nombre «PRUEBA»: así nunca toca los festivos de verdad.
   festivos: (r) => String(r.nombre) === 'PRUEBA',
   notas: (r) => String(r.texto).startsWith('PRUEBA'),
+  espaciosMes: (r) => String(r.nombre).startsWith('PRUEBA'),
 };
 async function alta(pc, col, regs) { const hechos = await pc.crearVarios(col, regs.map((r) => ({ id: nuevo(col), ...r }))); for (const r of hechos) modelo[col].set(r.id, r); return hechos; }
 // Solo los campos que cambian, sobre lo que haya en el modelo (el otro ordenador puede haber cambiado otros).

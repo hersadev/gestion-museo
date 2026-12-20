@@ -43,6 +43,12 @@ export const COLECCIONES = {
     campos: ['id', 'fecha', 'nombre'],
     numericos: [],
   },
+  // Espacios que se añaden solo para un mes (un escape box, un cuentacuentos…): ver espacios.js.
+  espaciosMes: {
+    hoja: 'Espacios del mes',
+    campos: ['id', 'fecha', 'codigo', 'nombre'],
+    numericos: [],
+  },
   // Notas del planning: una por mes (fecha: el día 1 del mes). Permisos, compensaciones de festivos, talleres…
   notas: {
     hoja: 'Notas',

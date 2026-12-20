@@ -1,5 +1,6 @@
 // Registro diario de visitantes (sustituye a la hoja «Datos Estadísticos»).
-import { CODIGOS, ESPACIOS_INFO, hoyISO, sumarDias, fechaLarga, turnoDeHora, pad, num, partes, varios } from '../schema.js';
+import { CODIGOS, ESPACIOS_INFO, MESES, hoyISO, sumarDias, fechaLarga, turnoDeHora, pad, num, partes, varios, claveMes } from '../schema.js';
+import { espaciosDelMes, extrasDelMes, nombreDeCodigo, sinEspacioPorObservaciones, anadirEspacio, quitarEspacio, visitasCon } from '../espacios.js';
 import { pct } from '../stats.js';
 import { SUGERENCIAS, tipoSugerido } from '../geo.js';
 import { h, formulario, tabla, cabecera, vacio, modal, confirmar, intentar, fmt } from '../ui.js';
@@ -9,11 +10,13 @@ const ahora = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d
 // En los botones se ve el código que ya usáis (P, TLF…) y, al lado, lo que significa.
 // Estos se ven solo por su nombre: su código no le dice nada a quien lo lee.
 const SOLO_NOMBRE = new Set(ESPACIOS_INFO);
-const opciones = (campo) => CODIGOS[campo].map(([c, t]) => [c, c === t ? c : SOLO_NOMBRE.has(c) ? t : `${c} · ${t}`, t]);
-const nombreEspacio = (c) => (SOLO_NOMBRE.has(c) ? CODIGOS.espacio.find(([k]) => k === c)[1] : c);
+const BASE_ESPACIO = new Set(CODIGOS.espacio.map(([c]) => c));
+// Los espacios extra del mes se ven por su nombre.
+const opciones = (campo, lista = CODIGOS[campo]) => lista.map(([c, t]) => [c, c === t ? c : SOLO_NOMBRE.has(c) || !BASE_ESPACIO.has(c) && campo === 'espacio' ? t : `${c} · ${t}`, t]);
+const nombreEspacio = (c, espacios) => (BASE_ESPACIO.has(c) && !SOLO_NOMBRE.has(c) ? c : nombreDeCodigo(c, espacios));
 
 // En una entrada nueva no se piden hora ni turno: se ponen solos al guardar (solo se ven al editar).
-function campos(v = {}, { nuevo } = {}) {
+function campos(v = {}, { nuevo, espacios = CODIGOS.espacio } = {}) {
   return [
     // Mismo orden que las columnas de la ficha de Datos Estadísticos, de izquierda a derecha en una rejilla de 4 columnas.
     nuevo ? null : { k: 'turno', etiqueta: 'Turno', tipo: 'botones', opciones: [['M', 'Mañana'], ['T', 'Tarde']], ancho: 1, inicial: turnoDeHora(v.hora || ahora()) },
@@ -25,7 +28,7 @@ function campos(v = {}, { nuevo } = {}) {
     { k: 'tipo', etiqueta: 'Tipo de visitante', tipo: 'botones', opciones: opciones('tipo'), ancho: 2, inicial: 'R', obligatorio: true },
     { k: 'categoria', etiqueta: 'Servicio', tipo: 'botones', opciones: opciones('categoria'), ancho: 2, obligatorio: true },
     { k: 'conocido', etiqueta: '¿Cómo ha conocido el centro?', tipo: 'botones', opciones: opciones('conocido'), ancho: 2, obligatorio: true },
-    { k: 'espacio', etiqueta: 'Espacio (puede ser más de uno)', tipo: 'casillas', opciones: opciones('espacio'), ancho: 4, inicial: 'MUS', obligatorio: true },
+    { k: 'espacio', etiqueta: 'Espacio (puede ser más de uno)', tipo: 'casillas', opciones: opciones('espacio', espacios), ancho: 4, inicial: 'MUS', obligatorio: true },
     { k: 'observaciones', etiqueta: 'Observaciones', lista: OBS, ancho: 4 },
   ].filter(Boolean);
 }
@@ -45,15 +48,16 @@ const limpiar = (v) => ({ ...v, procedencia: v.procedencia.toUpperCase() });
 
 const dato = (etiqueta, valor, detalle, clase = '') => h('div', { class: `dato ${clase}` }, h('span', { class: 'dato-etiqueta' }, etiqueta), h('span', { class: 'dato-valor' }, valor), detalle ? h('span', { class: 'dato-detalle' }, detalle) : null);
 
-// Visitantes del día por espacio. Quien va a varios cuenta en cada uno, así que la suma puede pasar del total.
-function desglose(delDia, total) {
+// Visitantes del día por espacio (los de siempre y los extra del mes). Quien va a varios cuenta en cada uno, así
+// que la suma puede pasar del total.
+function desglose(delDia, total, espacios) {
   const n = (codigo) => delDia.filter((r) => varios(r.espacio).includes(codigo)).reduce((s, r) => s + num(r.visitantes), 0);
   const sinEspacio = delDia.filter((r) => !varios(r.espacio).length).reduce((s, r) => s + num(r.visitantes), 0);
   const repartidos = delDia.some((r) => varios(r.espacio).length > 1);
   return h('section', { class: 'desglose', 'aria-label': 'Visitantes del día por espacio' },
     h('div', { class: 'datos espacios' },
       dato('Total del día', fmt(total), `${fmt(delDia.length)} ${delDia.length === 1 ? 'registro' : 'registros'}`, 'total'),
-      CODIGOS.espacio.map(([codigo, nombre]) => { const v = n(codigo); return dato(nombre, fmt(v), total ? pct(v, total, 0) : null); }),
+      espacios.map(([codigo, nombre]) => { const v = n(codigo); return dato(nombre, fmt(v), total ? pct(v, total, 0) : null, BASE_ESPACIO.has(codigo) ? '' : 'extra'); }),
       sinEspacio ? dato('Sin espacio', fmt(sinEspacio), 'registros antiguos o importados') : null),
     repartidos ? h('p', { class: 'nota' }, 'Quien ha ido a varios espacios cuenta en cada uno, por eso la suma de los espacios puede pasar del total.') : null);
 }
@@ -65,12 +69,15 @@ export function render(ctx) {
   const delDia = almacen.lista('visitantes').filter((r) => r.fecha === dia).sort((a, b) => String(a.hora).localeCompare(String(b.hora)));
   const total = delDia.reduce((s, r) => s + num(r.visitantes), 0);
   const irA = (f) => { if (!f) return; estado.dia = f === hoyISO() ? null : f; const p = partes(f); estado.anio = p.y; estado.mes = p.m; ctx.redibujar(); };
+  const mes = claveMes(dia), nombreMes = `${MESES[partes(dia).m - 1].toLowerCase()} de ${partes(dia).y}`;
+  const espacios = espaciosDelMes(almacen.lista('espaciosMes'), mes);
+  const espaciosDe = (fecha) => espaciosDelMes(almacen.lista('espaciosMes'), claveMes(fecha));
 
   // --- nueva entrada: la hora y el turno son los del momento de guardar ---
   // Si se apunta en otro día (una entrada olvidada), la hora del momento no vale: se pide hora y turno.
   const nueva = () => {
     const esHoy = dia === hoyISO();
-    const f = formVisitante(esHoy ? {} : { hora: '' }, { nuevo: esHoy });
+    const f = formVisitante(esHoy ? {} : { hora: '' }, { nuevo: esHoy, espacios });
     const error = h('p', { class: 'error', role: 'alert' });
     const momento = h('p', { class: esHoy ? 'nota' : 'aviso' });
     const pintarMomento = () => { const t = ahora(); momento.textContent = `Hora ${t} · turno de ${turnoDeHora(t) === 'M' ? 'mañana' : 'tarde'} (se ponen solos al registrar)`; };
@@ -99,7 +106,7 @@ export function render(ctx) {
 
   // --- lista del día ---
   const editar = (r) => {
-    const fe = formVisitante(r);
+    const fe = formVisitante(r, { espacios: espaciosDe(r.fecha) });
     const fecha = h('input', { type: 'date', value: r.fecha, id: 'ed-fecha' });
     const err = h('p', { class: 'error', role: 'alert' });
     const m = modal({
@@ -128,7 +135,7 @@ export function render(ctx) {
       { t: 'Procedencia', v: (r) => r.procedencia, clase: 'largo' },
       { t: 'Tipo', v: (r) => r.tipo },
       { t: 'Serv.', v: (r) => r.categoria },
-      { t: 'Espacio', v: (r) => varios(r.espacio).map(nombreEspacio).join(' · ') },
+      { t: 'Espacio', v: (r) => varios(r.espacio).map((c) => nombreEspacio(c, espacios)).join(' · ') },
       { t: 'Conoc.', v: (r) => r.conocido },
       { t: 'Observaciones', v: (r) => r.observaciones, clase: 'largo' },
     ], delDia, { alPulsar: editar }) : vacio('Todavía no hay registros este día.'));
@@ -143,6 +150,35 @@ export function render(ctx) {
       h('button', { class: 'btn', type: 'button', onclick: () => { const p = partes(dia); estado.anio = p.y; estado.mes = p.m; ctx.ir('estadisticas'); } }, 'Estadísticas del mes'),
       h('button', { class: 'btn primario', type: 'button', onclick: nueva }, '+ Nueva entrada')),
     h('p', { class: 'subtitulo' }, fechaLarga(dia)),
-    desglose(delDia, total),
-    lista);
+    desglose(delDia, total, espacios),
+    lista,
+    tarjetaEspaciosMes(ctx, mes, nombreMes));
+}
+
+// Espacios extra del mes: se añaden y se quitan aquí. Debajo, lo que pone en observaciones en las visitas del mes que
+// no tienen espacio (p. ej. las importadas del Excel), para convertirlo en espacio con un botón.
+function tarjetaEspaciosMes(ctx, mes, nombreMes) {
+  const { almacen } = ctx;
+  const extras = extrasDelMes(almacen.lista('espaciosMes'), mes);
+  const sugeridos = sinEspacioPorObservaciones(almacen.lista('visitantes'), mes).slice(0, 12);
+  const nombre = h('input', { 'aria-label': 'Nombre del espacio', placeholder: 'Escape box, cuentacuentos…', maxlength: 40 });
+  const anadir = (texto) => intentar(() => anadirEspacio(almacen, mes, texto), `«${texto.trim()}» añadido a ${nombreMes}`);
+  const quitar = async (e) => {
+    const n = visitasCon(almacen.lista('visitantes'), mes, e.codigo).length;
+    if (!await confirmar(`¿Quitar «${e.nombre}» de los espacios de ${nombreMes}?${n ? ` Se desmarcará en las ${fmt(n)} visitas que lo tienen.` : ''}`, 'Quitar')) return;
+    intentar(() => quitarEspacio(almacen, mes, e.codigo), `«${e.nombre}» quitado`);
+  };
+  return h('section', { class: 'tarjeta estrecha espacios-mes' },
+    h('h2', {}, `Espacios extra de ${nombreMes}`),
+    h('p', { class: 'nota' }, 'Solo para este mes: salen como opción al registrar visitas de este mes y en sus estadísticas. Si un mes no tiene, no sale nada.'),
+    extras.length ? h('ul', { class: 'lista-etiquetas' }, extras.map((e) => h('li', { class: 'etq' }, e.nombre,
+      h('button', { class: 'icono', type: 'button', 'aria-label': `Quitar ${e.nombre}`, onclick: () => quitar(e) }, '✕')))) : null,
+    h('form', { class: 'fila-alta', onsubmit: (ev) => { ev.preventDefault(); if (nombre.value.trim()) anadir(nombre.value); } },
+      nombre, h('button', { class: 'btn', type: 'submit' }, 'Añadir espacio')),
+    sugeridos.length ? h('div', { class: 'sugeridos' },
+      h('h3', {}, 'Visitas de este mes sin espacio'),
+      h('p', { class: 'nota' }, 'Lo que pone en sus observaciones. Pulsa uno para añadirlo como espacio del mes: esas visitas pasan a contar en él.'),
+      h('ul', { class: 'lista-simple' }, sugeridos.map((g) => h('li', {},
+        h('button', { class: 'btn pequeno', type: 'button', onclick: () => anadir(g.texto) }, `+ ${g.texto}`),
+        ` ${fmt(g.personas)} ${g.personas === 1 ? 'persona' : 'personas'} · ${fmt(g.registros)} ${g.registros === 1 ? 'registro' : 'registros'}`)))) : null);
 }

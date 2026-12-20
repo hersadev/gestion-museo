@@ -48,7 +48,7 @@ function tarjetaIncidencias(ctx, inc) {
 
 export function render(ctx) {
   const { almacen, estado } = ctx;
-  const datos = { visitantes: almacen.lista('visitantes'), reservas: almacen.lista('reservas'), auditorio: almacen.lista('auditorio'), incidencias: almacen.lista('incidencias') };
+  const datos = { visitantes: almacen.lista('visitantes'), reservas: almacen.lista('reservas'), auditorio: almacen.lista('auditorio'), incidencias: almacen.lista('incidencias'), espaciosMes: almacen.lista('espaciosMes') };
   const s = calcular(datos, estado.anio, estado.mes);
   const T = s.total;
   const ant = estado.mes === 1 ? { anio: estado.anio - 1, mes: 12 } : { anio: estado.anio, mes: estado.mes - 1 };

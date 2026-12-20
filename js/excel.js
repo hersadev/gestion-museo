@@ -60,6 +60,25 @@ function codigo(campo, valor, aviso) {
 }
 
 // ---------- Datos Estadísticos ----------
+// El Excel no tiene columna de espacio: se apunta en observaciones, escrito de muchas formas («MUS», «MUS Y BELÉN»,
+// «EXPO TEMPORAL», «TALLER + METEORITO», «INFO MUS»…). El belén es la exposición temporal. Lo que no dice a qué
+// espacio fue (información del auditorio o de la concejalía, cuentacuentos, escape room…) se queda sin espacio.
+export function espaciosDeTexto(texto) {
+  const t = ` ${normaliza(texto).replace(/[^A-Z0-9]+/g, ' ').trim()} `;
+  if (!t.trim()) return '';
+  if (/^ (INFO|INDO|INF)/.test(t)) { // solo vino a preguntar
+    if (/EXPO|EXP |TEMPORAL|BELEN/.test(t)) return 'IEXP';
+    if (/MUS|METEOR/.test(t)) return 'IMUS';
+    return '';
+  }
+  const l = [];
+  if (/ MUS | MUSEO |MURALLA|TEATRALIZADA/.test(t)) l.push('MUS');
+  if (/EXPO|EXP |T[E]?MPORAL|BELEN/.test(t)) l.push('EXP');
+  if (/METE?ORITO/.test(t)) l.push('MET');
+  if (/TALLER/.test(t)) l.push('TAL');
+  return l.join(', ');
+}
+
 // Número de cada día de la semana (0 = domingo), por su nombre sin tildes.
 const NUM_DIA = Object.fromEntries(DIAS.map((d, i) => [normaliza(d), i]));
 
@@ -109,7 +128,7 @@ export function importarEstadisticos(XLSX, wb, anioDef) {
         contacto: codigo('contacto', contacto, aviso), visitantes,
         edad: codigo('edad', txt(c(6)), aviso), procedencia: txt(c(7)).toUpperCase().replace(/\s+/g, ' '),
         tipo: codigo('tipo', txt(c(8)), aviso), categoria: codigo('categoria', txt(c(9)), aviso),
-        conocido: codigo('conocido', txt(c(10)), aviso), observaciones: txt(c(11)),
+        conocido: codigo('conocido', txt(c(10)), aviso), observaciones: txt(c(11)), espacio: espaciosDeTexto(txt(c(11))),
       });
       suma += visitantes;
     }

@@ -255,6 +255,20 @@ export const IMPORTADORES = Object.fromEntries(Object.entries({ visitantes: impo
 
 // ---------- Exportación: hoja mensual de Datos Estadísticos ----------
 export function exportarEstadisticos(XLSX, visitantes, anio, mes) {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, hojaDelMes(XLSX, visitantes, anio, mes), MESES[mes - 1].toUpperCase());
+  return wb;
+}
+
+// El año entero, como el Excel de Datos Estadísticos de cada año: una hoja por mes (ENERO … DICIEMBRE), todas con
+// el formato de la hoja mensual. Los meses sin visitantes salen con la cabecera y el total a 0.
+export function exportarAnio(XLSX, visitantes, anio) {
+  const wb = XLSX.utils.book_new();
+  MESES.forEach((nombre, i) => XLSX.utils.book_append_sheet(wb, hojaDelMes(XLSX, visitantes, anio, i + 1), nombre.toUpperCase()));
+  return wb;
+}
+
+function hojaDelMes(XLSX, visitantes, anio, mes) {
   const clave = iso(anio, mes, 1).slice(0, 7);
   const regs = visitantes.filter((r) => claveMes(r.fecha) === clave)
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || String(a.hora).localeCompare(String(b.hora)));
@@ -274,7 +288,5 @@ export function exportarEstadisticos(XLSX, visitantes, anio, mes) {
   filas.push(['', '', '', '', 'TOTAL MES', { t: 'n', f: subtotales.length ? `SUM(${subtotales.join(',')})` : '0' }]);
   const ws = XLSX.utils.aoa_to_sheet(filas);
   ws['!cols'] = [12, 12, 5, 7, 10, 8, 10, 22, 8, 8, 10, 30].map((wch) => ({ wch }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, MESES[mes - 1].toUpperCase());
-  return wb;
+  return ws;
 }

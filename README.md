@@ -5,7 +5,7 @@ Aplicación web para llevar desde un mismo sitio lo que hasta ahora estaba en cu
 | Sección | Sustituye a | Qué hace |
 |---|---|---|
 | **Visitantes** | `Datos Estadísticos` | Registro diario de visitantes con los mismos códigos (P/TLF/E, edades, R/V/T, VG/L/I…) y el espacio al que van (museo, exposición temporal, meteorito, auditorio, taller, o Info MUS / Info Expo Temporal para quien solo viene a preguntar; puede ser más de uno), con el desglose del día arriba. |
-| **Estadísticas** | las sumas a mano de cada mes | Todas las cifras del apartado 4 del informe mensual, el texto listo para pegar y la hoja del mes en Excel. Además, los visitantes por espacio (y cuántos solo vinieron a preguntar) y las incidencias del mes. |
+| **Estadísticas** | las sumas a mano de cada mes | Todas las cifras del apartado 4 del informe mensual, el texto listo para pegar y la hoja del mes en Excel (o el año entero, con una hoja por mes). Además, los visitantes por espacio (y cuántos solo vinieron a preguntar) y las incidencias del mes. |
 | **Reservas** | `Reservas` | Visitas guiadas, talleres y actividades, con lista de inscritos y asistencia. |
 | **Talleres** | las listas de inscritos de `Reservas` | Talleres con plazas, acompañantes (talleres familiares) e inscripción; el día del taller se pasa lista y quienes vienen se apuntan solos en Visitantes. |
 | **Auditorio** | `AUDITORIO` | Actos del auditorio y nº de asistentes. |
@@ -53,7 +53,8 @@ Son de solo lectura: las calcula una fórmula a partir de las pestañas de datos
 ponen al día solas. Si se intenta escribir en ellas, Google avisa. La app las crea si faltan y vuelve a escribir sus
 fórmulas cada vez que se abre; si alguien las borra o las estropea, vuelven a salir bien la próxima vez. Para
 cambiar algo, hay que hacerlo en la app (o en la pestaña de datos). Lo que se manda o se archiva sigue siendo la
-**Hoja Excel del mes** de Estadísticas, con el formato de siempre.
+**Hoja Excel del mes** de Estadísticas, con el formato de siempre; **Excel del año** descarga el año entero
+con una hoja por mes (ENERO … DICIEMBRE), como los Excel de Datos Estadísticos de antes, y se puede volver a importar.
 
 Al borrar algo desde la app, su fila no se quita en ese momento: se vacía y en la columna `id` queda `(borrado)`.
 Esas filas se quitan solas la próxima vez que alguien abre la app (y al importar o restaurar una copia).
@@ -144,7 +145,7 @@ js/equipo.js        equipo y colores del planning
 js/schema.js        colecciones, campos y códigos
 js/geo.js           clasificación de la procedencia (Molina / Región / provincia / país)
 js/stats.js         cálculo de las estadísticas y texto del informe
-js/excel.js         importación de las plantillas y exportación de la hoja mensual
+js/excel.js         importación de las plantillas y exportación de la hoja mensual y del año
 js/store.js         almacén en memoria y modo local
 js/sheets.js        inicio de sesión de Google y lectura/escritura en la hoja de Drive
 js/vistas.js        pestañas de solo lectura de la hoja de Drive (una fórmula cada una)
@@ -161,6 +162,7 @@ node tests/sheets.mjs         # lectura/escritura en Sheets contra una imitació
 node tests/dos-ordenadores.mjs  # dos ordenadores a la vez contra la misma hoja (cambios cruzados, carreras)
 node tests/vistas.mjs         # pestañas de lectura: se crean, leen las columnas correctas y no estorban
 node tests/estadisticas.mjs   # espacios (también los de información) e incidencias en Estadísticas
+node tests/excel-anio.mjs     # Excel del año: una hoja por mes, igual que la del mes, y se vuelve a importar igual
 ```
 
 `verificar.mjs` necesita la carpeta `Pantillas/`. La conexión real con Google no se puede probar sin un ID de

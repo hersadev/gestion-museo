@@ -1,7 +1,7 @@
 // Estadísticas mensuales de visitantes: las cifras del apartado 4 del informe.
 import { MESES } from '../schema.js';
 import { calcular, textoInforme, pct } from '../stats.js';
-import { exportarEstadisticos } from '../excel.js';
+import { exportarEstadisticos, exportarAnio } from '../excel.js';
 import { h, cabecera, selectorMes, fmt, toast, cargarXLSX, descargar, vacio, tabla } from '../ui.js';
 
 // Lista de barras horizontales: una sola serie, así que un solo color; el valor y el % van siempre escritos.
@@ -59,18 +59,21 @@ export function render(ctx) {
     try { await navigator.clipboard.writeText(texto); toast('Texto del informe copiado: pégalo en el documento'); }
     catch { ctx.mostrarTexto('Texto para el informe', texto); }
   };
-  const excel = async () => {
+  const bajarExcel = async (nombre, crear) => {
     try {
       const XLSX = await cargarXLSX();
-      const wb = exportarEstadisticos(XLSX, datos.visitantes, s.anio, s.mes);
-      descargar(`Datos Estadísticos ${s.nombreMes} ${s.anio}.xlsx`, XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      descargar(nombre, XLSX.write(crear(XLSX), { type: 'array', bookType: 'xlsx' }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     } catch (e) { toast(e.message, 'error'); }
   };
+  const excel = () => bajarExcel(`Datos Estadísticos ${s.nombreMes} ${s.anio}.xlsx`, (XLSX) => exportarEstadisticos(XLSX, datos.visitantes, s.anio, s.mes));
+  const excelAnio = () => bajarExcel(`Datos Estadísticos ${s.anio}.xlsx`, (XLSX) => exportarAnio(XLSX, datos.visitantes, s.anio));
+  const hayEnElAnio = datos.visitantes.some((v) => String(v.fecha).startsWith(`${s.anio}-`));
 
   const cab = cabecera('Estadísticas de visitantes',
     selectorMes(estado, ctx.redibujar),
     h('button', { class: 'btn', type: 'button', onclick: () => window.print() }, 'Imprimir'),
     h('button', { class: 'btn', type: 'button', onclick: excel, disabled: !T }, 'Hoja Excel del mes'),
+    h('button', { class: 'btn', type: 'button', onclick: excelAnio, disabled: !hayEnElAnio }, 'Excel del año'),
     h('button', { class: 'btn primario', type: 'button', onclick: copiar, disabled: !T }, 'Copiar texto para el informe'));
 
   // Resumen del año: una fila por mes

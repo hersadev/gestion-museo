@@ -22,7 +22,9 @@
 var RUTAS = /^(|:batchUpdate|\/values:batchGet|\/values:batchUpdate|\/values\/[^\/?#]+(:append)?)$/;
 var METODOS = ['GET', 'POST', 'PUT'];
 var PETICIONES = ['addSheet', 'updateCells', 'repeatCell', 'updateDimensionProperties', 'addConditionalFormatRule', 'addProtectedRange', 'deleteDuplicates'];
-// No se le pone @OnlyCurrentDoc: con ese permiso reducido el token no vale para la API de Sheets.
+// Permisos: Google los deduce del código. Si solo viera getActiveSpreadsheet daría el permiso reducido «solo esta
+// hoja», que la API de Sheets no acepta («insufficient authentication scopes»). Por eso comprobar() usa openById:
+// así pide el de las hojas de cálculo. Tampoco se le pone @OnlyCurrentDoc, por lo mismo.
 
 function doGet() {
   return responder(200, { app: 'mudem' });
@@ -45,15 +47,21 @@ function doPost(e) {
     }
   }
 
+  var r = llamar(metodo, ruta, p.params, p.cuerpo);
+  return responder(r.status, r.cuerpo);
+}
+
+// Una petición a la API de Sheets sobre esta hoja, con el permiso del dueño. → { status, cuerpo }
+function llamar(metodo, ruta, params, cuerpo) {
   var opciones = { method: metodo.toLowerCase(), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
-  if (p.cuerpo) { opciones.contentType = 'application/json'; opciones.payload = JSON.stringify(p.cuerpo); }
-  var url = 'https://sheets.googleapis.com/v4/spreadsheets/' + SpreadsheetApp.getActiveSpreadsheet().getId() + ruta + consulta(p.params);
+  if (cuerpo) { opciones.contentType = 'application/json'; opciones.payload = JSON.stringify(cuerpo); }
+  var url = 'https://sheets.googleapis.com/v4/spreadsheets/' + SpreadsheetApp.getActiveSpreadsheet().getId() + ruta + consulta(params);
   var r;
   // Si Google no contesta, la app lo vuelve a intentar al cabo de un poco.
-  try { r = UrlFetchApp.fetch(url, opciones); } catch (err) { return error(503, 'Google no contesta ahora mismo: ' + err.message); }
-  var cuerpo;
-  try { cuerpo = JSON.parse(r.getContentText() || '{}'); } catch (err) { cuerpo = { error: { message: 'Respuesta de Google no válida' } }; }
-  return responder(r.getResponseCode(), cuerpo);
+  try { r = UrlFetchApp.fetch(url, opciones); } catch (err) { return { status: 503, cuerpo: { error: { message: 'Google no contesta ahora mismo: ' + err.message } } }; }
+  var c;
+  try { c = JSON.parse(r.getContentText() || '{}'); } catch (err) { c = { error: { message: 'Respuesta de Google no válida' } }; }
+  return { status: r.getResponseCode(), cuerpo: c };
 }
 
 // { ranges: ['a', 'b'], fields: 'x' } → «?ranges=a&ranges=b&fields=x»
@@ -74,8 +82,21 @@ function error(status, mensaje) { return responder(status, { error: { message: m
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('MUDEM')
     .addItem('Ver la clave de la app', 'verClave')
+    .addItem('Comprobar la conexión', 'comprobar')
     .addItem('Cambiar la clave…', 'cambiarClave')
     .addToUi();
+}
+
+// Prueba lo mismo que hace la app (leer la hoja por la API de Sheets). Si faltan permisos, al abrirla Google los pide.
+function comprobar() {
+  var ui = SpreadsheetApp.getUi();
+  var hoja = SpreadsheetApp.openById(SpreadsheetApp.getActiveSpreadsheet().getId());
+  var r = llamar('GET', '', { fields: 'properties.title' });
+  if (r.status === 200) {
+    ui.alert('Conexión', 'Todo bien: el script puede leer y cambiar «' + hoja.getName() + '». Si acabas de cambiar el código o los permisos, publica una versión nueva: Implementar → Gestionar implementaciones → editar → Versión: Nueva versión.', ui.ButtonSet.OK);
+  } else {
+    ui.alert('Conexión', 'Google contesta: ' + ((r.cuerpo.error && r.cuerpo.error.message) || r.status) + '\n\nSi habla de permisos («scopes»): en el editor de Apps Script, ejecuta la función «comprobar» y acepta todos los permisos (marca todas las casillas).', ui.ButtonSet.OK);
+  }
 }
 
 function verClave() {

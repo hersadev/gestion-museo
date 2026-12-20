@@ -48,7 +48,7 @@ export class ScriptHoja {
     if (status === 401) throw new ClaveIncorrecta(json?.error?.message ? `${json.error.message} Revísala en Ajustes.` : undefined);
     if (status < 200 || status >= 300) {
       const m = json?.error?.message || `Error ${status}`;
-      if (status === 403) throw new Error(`Google no deja al script acceder a la hoja (${m})`);
+      if (status === 403) throw new Error(`Google no deja al script acceder a la hoja (${m}). En la hoja: menú MUDEM → Comprobar la conexión.`);
       if (status === 404) throw new Error('No se encuentra el script de la hoja: revisa su dirección en Ajustes');
       if (status === 429) throw new Error('Google está recibiendo demasiados cambios seguidos. Espera un minuto y vuelve a intentarlo.');
       throw new Error(m);

@@ -76,15 +76,19 @@ Se hace con la cuenta de Google del museo, la que será dueña de la hoja. No ha
 1. En Drive, crear una hoja de cálculo en blanco (por ejemplo «MUDEM · Base de datos»). La app crea sola sus
    pestañas la primera vez.
 2. En la hoja: **Extensiones → Apps Script**. Borrar lo que haya, pegar todo el contenido de
-   [servidor/mudem.gs](servidor/mudem.gs) y guardar (icono del disquete).
-3. **Implementar → Nueva implementación**. En el engranaje, tipo **Aplicación web**. *Ejecutar como*: **Yo**;
-   *Quién tiene acceso*: **Cualquier usuario**. Pulsar **Implementar** y dar los permisos que pide Google (con una
-   cuenta normal avisa de que la aplicación no está verificada: *Configuración avanzada → Ir a … (no seguro)*; es
-   el script que se acaba de pegar). Copiar la **URL de la aplicación web**, la que termina en `/exec`.
-4. Volver a la hoja y recargarla: aparece el menú **MUDEM**. **MUDEM → Ver la clave de la app** y copiarla.
-5. En la app, **Ajustes → Conexión con la hoja de Drive**: pegar la dirección y la clave y pulsar
+   [servidor/mudem.gs](servidor/mudem.gs) y guardar (icono del disquete). En **Servicios (+)** añadir
+   **Google Sheets API** (así queda activada la API que usa el script).
+3. Arriba, elegir la función **comprobar** y pulsar **Ejecutar**: Google pide los permisos. Aceptarlos todos
+   (con una cuenta normal avisa de que la aplicación no está verificada: *Configuración avanzada → Ir a … (no
+   seguro)*; es el script que se acaba de pegar). Marcar todas las casillas si las hay.
+4. **Implementar → Nueva implementación**. En el engranaje, tipo **Aplicación web**. *Ejecutar como*: **Yo**;
+   *Quién tiene acceso*: **Cualquier usuario**. Pulsar **Implementar** y copiar la **URL de la aplicación web**,
+   la que termina en `/exec`.
+5. Volver a la hoja y recargarla: aparece el menú **MUDEM**. **MUDEM → Comprobar la conexión** tiene que decir
+   «Todo bien». Después, **MUDEM → Ver la clave de la app** y copiarla.
+6. En la app, **Ajustes → Conexión con la hoja de Drive**: pegar la dirección y la clave y pulsar
    **Probar y guardar**. Se hace una vez en cada navegador.
-6. En **Ajustes → Importar las plantillas Excel**, cargar los Excel para traer los datos del año.
+7. En **Ajustes → Importar las plantillas Excel**, cargar los Excel para traer los datos del año.
 
 Nadie tiene que iniciar sesión con Google en la app y la conexión no caduca: el script hace cada lectura y cada
 cambio en nombre del dueño de la hoja, solo sobre esa hoja y solo con las operaciones que usa la app.

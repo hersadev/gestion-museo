@@ -100,6 +100,61 @@ prueba('planning: los dos guardan el mismo día: queda lo del último, sin turno
   assert.deepEqual((await enLaHoja('planning')).filter((p) => p.fecha === fecha).map((p) => p.persona), ['JUANJO']);
 });
 
+// Lo que queda de un día: los nombres de las personas (en orden).
+const delDia = async (fecha) => (await enLaHoja('planning')).filter((p) => p.fecha === fecha).map((p) => p.persona).sort();
+const turnos = (...personas) => personas.map((persona) => ({ turno: 'M', persona, horas: 3 }));
+
+prueba('planning: los dos guardan el mismo día exactamente a la vez: queda una de las dos versiones, entera', async () => {
+  for (let k = 0; k < 10; k++) {
+    const { A, B } = await dos();
+    const fecha = '2026-12-02';
+    await A.crear('planning', { fecha, turno: 'M', persona: 'VIEJO', horas: 3 });
+    await B.cargar();
+    await Promise.all([planning.guardarDia(A, fecha, turnos('ANA', 'ABEL')), planning.guardarDia(B, fecha, turnos('BEA', 'BRUNO', 'BLAS'))]);
+    assert.ok([['ABEL', 'ANA'], ['BEA', 'BLAS', 'BRUNO']].map(JSON.stringify).includes(JSON.stringify(await delDia(fecha))), `queda una versión entera (hay ${await delDia(fecha)})`);
+  }
+});
+
+prueba('planning: A relee el día cuando B ya ha guardado el suyo: los dos se quedan con la misma versión', async () => {
+  const { f, A, B } = await dos();
+  const fecha = '2026-12-03';
+  // La relectura de A después de escribir sus turnos (su segunda lectura) espera a que B haya terminado del todo.
+  let lecturas = 0;
+  const espera = f.retener((m, ruta) => ruta === '/values:batchGet' && ++lecturas === 2);
+  const pA = planning.guardarDia(A, fecha, turnos('ANA'));
+  await espera.llegada;
+  await planning.guardarDia(B, fecha, turnos('BEA')); // B es posterior: gana
+  espera.soltar(); await pA;
+  assert.deepEqual(await delDia(fecha), ['BEA']);
+});
+
+prueba('planning: B escribe sus turnos cuando A ya ha releído: no se queda con los de los dos', async () => {
+  const { f, A, B } = await dos();
+  const fecha = '2026-12-04';
+  // B empieza después (su versión es la más reciente), pero su envío de turnos llega cuando A ya ha terminado:
+  // A no los ha visto y se queda con los suyos; al releer, B quita los de A.
+  const espera = f.retener((m, ruta, cuerpo) => ruta.endsWith(':append') && JSON.stringify(cuerpo).includes('BEA'));
+  const pA = planning.guardarDia(A, fecha, turnos('ANA'));
+  await new Promise((r) => setTimeout(r, 2));
+  const pB = planning.guardarDia(B, fecha, turnos('BEA'));
+  await espera.llegada; await pA;
+  assert.deepEqual(await delDia(fecha), ['ANA'], 'mientras tanto, el día tiene lo de A');
+  espera.soltar(); await pB;
+  assert.deepEqual(await delDia(fecha), ['BEA']);
+});
+
+prueba('planning: uno vacía el día mientras el otro lo rellena: queda una de las dos cosas, nunca mezcla', async () => {
+  for (let k = 0; k < 10; k++) {
+    const { A, B } = await dos();
+    const fecha = '2026-12-05';
+    await A.crear('planning', { fecha, turno: 'M', persona: 'VIEJO', horas: 3 });
+    await B.cargar();
+    await Promise.all([planning.guardarDia(A, fecha, []), planning.guardarDia(B, fecha, turnos('BEA', 'BRUNO'))]);
+    const hay = await delDia(fecha);
+    assert.ok(['[]', '["BEA","BRUNO"]'].includes(JSON.stringify(hay)), `vacío o lo de B (hay ${hay})`);
+  }
+});
+
 prueba('taller: los dos pasan lista del mismo inscrito: un solo registro en Visitantes', async () => {
   const { A, B } = await dos();
   const t = await A.crear('reservas', { fecha: '2026-01-10', hora: '11:00', tipo: 'TALLER', actividad: 'Barro', plazas: 10, acompanados: 'no', estado: 'confirmada' });

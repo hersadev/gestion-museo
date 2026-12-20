@@ -107,7 +107,8 @@ Para que dos personas trabajando a la vez no se estropeen nada:
 - Si se edita algo que otra persona acaba de borrar, sale el aviso y el registro desaparece de la pantalla.
 - Planning (guardar un día o copiar la semana), pasar lista en Talleres, el primer cambio del equipo, importar
   y restaurar una copia releen la hoja justo antes, para no duplicar turnos ni registros de Visitantes ni borrar
-  lo que haya apuntado el otro ordenador. En Planning, si los dos guardan el mismo día, se queda lo del último.
+  lo que haya apuntado el otro ordenador. En Planning, si los dos guardan el mismo día, se queda lo del último
+  (y si guardan exactamente a la vez, lo de uno de los dos, entero: nunca los turnos de los dos mezclados).
 
 En un ordenador compartido, al terminar: **Ajustes → Este navegador → Cerrar sesión de Google** (retira también el
 permiso). **Olvidar este navegador** borra además la configuración y lo que hubiera del modo local; la hoja de

@@ -1,5 +1,5 @@
 // Planning mensual del equipo: quién trabaja cada mañana y cada tarde, y cuántas horas.
-import { DIAS, claveMes, iso, diaSemana, diasDelMes, sumarDias, hoyISO, num, fechaLarga, partes } from '../schema.js';
+import { DIAS, claveMes, iso, diaSemana, diasDelMes, sumarDias, hoyISO, num, fechaLarga, partes, nuevoId } from '../schema.js';
 import { h, tabla, cabecera, modal, intentar, selectorMes, fmt, toast } from '../ui.js';
 import { nombresEquipo, colorDe, persona, nombreCanonico, claveNombre } from '../equipo.js';
 
@@ -10,17 +10,32 @@ const personasDe = (ctx) => {
   return unicos([...eq, ...ctx.almacen.lista('planning').map((p) => p.persona).filter((p) => !claves.has(claveNombre(p)))]).filter((p) => p !== 'CERRADO');
 };
 
-// Sustituye todos los turnos de un día por los indicados.
-// Antes se relee el planning, por si otro ordenador ha cambiado ese día: se quitan también sus turnos
-// (si no, el día quedaría con los de los dos). Gana el último que guarda.
-// Primero se escriben los turnos nuevos y luego se quitan los viejos, cada cosa en un solo envío:
-// si algo falla a mitad, el día nunca se queda vacío.
+// Sustituye todos los turnos de un día por los indicados. Gana el último que guarda.
+// Cada guardado es una «versión» del día: sus turnos llevan el id «versión.n» y las versiones se comparan como texto.
+//   1. Se relee el día y la versión nueva es mayor que todas las que hay: quien guarda después de que el otro haya
+//      terminado gana siempre, vayan como vayan los relojes. (Empieza por la hora, nuevoId: 8 cifras en base 36 hasta
+//      2059; si alguna de la hoja es mayor, se le añade algo detrás, que la hace mayor.)
+//   2. Se escriben los turnos nuevos.
+//   3. Se relee el día y se quita todo lo que no sea de la versión mayor que se ve (contando la propia aunque no tenga
+//      turnos: vaciar un día también es una versión).
+// Si los dos ordenadores guardan el mismo día a la vez, los dos eligen la misma versión (la mayor), así que el día no
+// se queda con los turnos de los dos ni vacío. Los turnos de antes (copiados o importados, con un id sin punto)
+// siempre se quitan. Si algo falla a mitad, el día nunca se queda vacío: lo nuevo ya está escrito.
+const version = (id) => (String(id).includes('.') ? String(id).slice(0, String(id).lastIndexOf('.')) : '');
+const mayor = (l) => l.reduce((a, b) => (b > a ? b : a), '');
+const versionesDel = (almacen, fecha) => almacen.lista('planning').filter((x) => x.fecha === fecha).map((p) => version(p.id));
+
 export async function guardarDia(almacen, fecha, turnos) {
   await almacen.refrescar(['planning']).catch(() => {}); // sin conexión, el guardado dará su propio error
-  const viejos = almacen.lista('planning').filter((x) => x.fecha === fecha).map((p) => p.id);
+  const hay = mayor(versionesDel(almacen, fecha));
+  let mia = nuevoId();
+  if (mia <= hay) mia = `${hay}-${nuevoId()}`;
   await almacen.lote(async () => {
-    if (turnos.length) await almacen.crearVarios('planning', turnos.map((t) => ({ ...t, fecha })));
-    if (viejos.length) await almacen.borrarVarios('planning', viejos);
+    if (turnos.length) await almacen.crearVarios('planning', turnos.map((t, i) => ({ ...t, fecha, id: `${mia}.${i}` })));
+    await almacen.refrescar(['planning']).catch(() => {});
+    const gana = mayor([mia, ...versionesDel(almacen, fecha)]);
+    const quitar = almacen.lista('planning').filter((p) => p.fecha === fecha && version(p.id) !== gana).map((p) => p.id);
+    if (quitar.length) await almacen.borrarVarios('planning', quitar);
   });
 }
 

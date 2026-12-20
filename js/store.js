@@ -32,9 +32,12 @@ export class Almacen {
   }
 
   /** Lee todo. limpiar: quita además las filas borradas de la hoja (al abrir la app). */
+  // cargadoEn es cuándo empezó la lectura (los datos son de ese momento): así la siguiente relectura automática no
+  // espera además lo que tarde Google en contestar.
   async cargar(opciones = {}) {
+    const inicio = Date.now();
     await this.#leer(Object.keys(COLECCIONES), () => this.adaptador.cargar(opciones));
-    this.cargadoEn = Date.now();
+    this.cargadoEn = inicio;
   }
 
   /** Vuelve a leer solo esas colecciones (p. ej. antes de algo que depende de lo que haya apuntado otro ordenador). */

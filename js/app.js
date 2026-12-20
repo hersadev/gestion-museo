@@ -107,9 +107,14 @@ async function recargar(avisar, silencioso = false) {
 
 // Lo que apunta el otro ordenador sale solo: se relee la hoja cada 10 segundos y al volver a la pestaña, siempre que no
 // se esté haciendo nada (ninguna ventana abierta, nada pendiente de guardar y nadie escribiendo en un campo).
-const CADA = 10_000;
+// «Escribiendo» es tener el foco en un campo y haberlo tocado hace poco: un campo que se queda con el foco sin que
+// nadie lo use (p. ej. el día de Visitantes después de elegirlo) no para la relectura; al redibujar no pierde el foco.
+const CADA = 10_000, QUIETO = 5_000;
+let tocadoEn = 0;
+for (const ev of ['keydown', 'input', 'pointerdown']) document.addEventListener(ev, () => { tocadoEn = Date.now(); }, true);
+const escribiendo = () => document.activeElement?.matches?.('input, textarea, select') && Date.now() - tocadoEn < QUIETO;
 const libre = () => ctx.modo === 'google' && principal && document.visibilityState === 'visible'
-  && !document.querySelector('dialog[open]') && !ctx.almacen.pendientes && !document.activeElement?.matches?.('input, textarea, select');
+  && !document.querySelector('dialog[open]') && !ctx.almacen.pendientes && !escribiendo();
 
 function marco() {
   principal = h('main', { id: 'principal' });

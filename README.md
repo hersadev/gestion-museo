@@ -107,7 +107,7 @@ siendo la misma. (Una *Nueva implementación* daría otra dirección.)
 ## Varios ordenadores a la vez
 
 La app puede estar abierta en varios ordenadores con la misma hoja. Lo que se apunta en uno aparece en los demás
-en menos de un minuto: cada minuto se vuelve a leer la hoja (y al volver a la pestaña), salvo mientras se está
+en unos 10 segundos: cada 10 segundos se vuelve a leer la hoja (y al volver a la pestaña), salvo mientras se está
 escribiendo en un campo o hay una ventana abierta, para no cambiar nada debajo de quien está trabajando.
 **Actualizar** lo hace en el momento.
 

@@ -92,7 +92,7 @@ function pintarIndicador() {
     ctx.modo === 'local'
       ? h('a', { class: 'etq aviso', href: '#ajustes', title: 'Los datos solo están en este navegador' }, 'Modo local')
       : h('span', { class: `etq ${a.pendientes ? 'aviso' : 'ok'}` }, a.pendientes ? 'Guardando…' : 'Guardado en Drive'),
-    ctx.modo === 'google' ? h('button', { class: 'btn pequeno', type: 'button', title: 'Vuelve a leer la hoja de Drive ahora (también se hace sola cada minuto)', onclick: () => recargar(true) }, 'Actualizar') : null].filter(Boolean));
+    ctx.modo === 'google' ? h('button', { class: 'btn pequeno', type: 'button', title: 'Vuelve a leer la hoja de Drive ahora (también se hace sola cada 10 segundos)', onclick: () => recargar(true) }, 'Actualizar') : null].filter(Boolean));
 }
 
 // silencioso: la relectura automática no molesta con avisos si falla (sin conexión, lo vuelve a intentar luego).
@@ -100,14 +100,14 @@ let releyendo = false;
 async function recargar(avisar, silencioso = false) {
   if (releyendo) return;
   releyendo = true;
-  try { await ctx.almacen.cargar(); if (avisar) toast('Datos actualizados'); }
+  try { await ctx.almacen.cargar({ rapido: silencioso }); if (avisar) toast('Datos actualizados'); }
   catch (e) { if (silencioso) console.warn(e); else toast(e.message, 'error'); }
   finally { releyendo = false; }
 }
 
-// Lo que apunta el otro ordenador sale solo: se relee la hoja cada minuto y al volver a la pestaña, siempre que no
+// Lo que apunta el otro ordenador sale solo: se relee la hoja cada 10 segundos y al volver a la pestaña, siempre que no
 // se esté haciendo nada (ninguna ventana abierta, nada pendiente de guardar y nadie escribiendo en un campo).
-const CADA = 60_000;
+const CADA = 10_000;
 const libre = () => ctx.modo === 'google' && principal && document.visibilityState === 'visible'
   && !document.querySelector('dialog[open]') && !ctx.almacen.pendientes && !document.activeElement?.matches?.('input, textarea, select');
 
@@ -152,7 +152,7 @@ function arrancar() {
   window.addEventListener('hashchange', redibujar);
   if (ctx.modo === 'google') {
     setInterval(() => { if (libre() && Date.now() - ctx.almacen.cargadoEn >= CADA - 1000) recargar(false, true); }, CADA / 4);
-    document.addEventListener('visibilitychange', () => { if (libre() && Date.now() - ctx.almacen.cargadoEn > 15_000) recargar(false, true); });
+    document.addEventListener('visibilitychange', () => { if (libre() && Date.now() - ctx.almacen.cargadoEn >= CADA - 1000) recargar(false, true); });
   }
   cargar();
 }

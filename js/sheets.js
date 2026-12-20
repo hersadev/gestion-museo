@@ -76,8 +76,10 @@ export class AdaptadorSheets {
   #api(ruta, op) { return this.c.api(ruta, op); }
 
   // Al abrir la app (no en cada actualización): limpiar quita de la hoja las filas borradas y vistas prepara
-  // las pestañas de lectura.
-  async cargar({ limpiar = false, vistas = false } = {}) {
+  // las pestañas de lectura. rapido (la relectura automática, cada pocos segundos): si ya se conocen las pestañas,
+  // lee solo los datos, en una petición en vez de dos, para no gastar el cupo diario del script.
+  async cargar({ limpiar = false, vistas = false, rapido = false } = {}) {
+    if (rapido && Object.keys(this.hojaId).length) return this.leer(Object.keys(COLECCIONES));
     const meta = await this.#api('', { params: { fields: 'spreadsheetUrl,properties(title,locale),sheets(properties(sheetId,title),protectedRanges(protectedRangeId))' } });
     this.titulo = meta.properties?.title || '';
     this.enlace = meta.spreadsheetUrl || '';

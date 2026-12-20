@@ -19,7 +19,6 @@ export function render(ctx) {
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.hora).localeCompare(String(a.hora)));
   const turnos = almacen.lista('planning').filter((p) => p.fecha === hoy && p.persona !== 'CERRADO');
   const equipo = (t) => { const l = turnos.filter((p) => p.turno === t); return l.length ? h('span', { class: 'personas' }, l.map((p) => persona(ctx, p.persona))) : '—'; };
-  const sinAsistencia = almacen.lista('reservas').filter((r) => r.fecha < hoy && r.estado !== 'cancelada' && r.reales === '').length;
 
   const irADia = () => { ctx.estado.dia = null; ctx.ir('visitantes'); };
   const lista = (titulo, filas, pinta, ruta, nada) => h('section', { class: 'tarjeta' },
@@ -34,7 +33,6 @@ export function render(ctx) {
       dato(`Visitantes en ${MESES[partes(hoy).m - 1].toLowerCase()}`, fmt(suma(vis.filter((r) => claveMes(r.fecha) === mes), 'visitantes'))),
       dato('Hoy por la mañana', h('span', { class: 'dato-texto' }, equipo('M'))),
       dato('Hoy por la tarde', h('span', { class: 'dato-texto' }, equipo('T')))),
-    sinAsistencia ? h('p', { class: 'aviso' }, `Hay ${sinAsistencia} ${sinAsistencia === 1 ? 'actividad pasada' : 'actividades pasadas'} sin la asistencia anotada en Reservas. Hace falta para las estadísticas del mes.`) : null,
     h('div', { class: 'rejilla' },
       lista('Reservas, próximos 7 días', reservas, (r) => [h('strong', {}, r.tipo), ' ', [r.actividad, r.centro, r.curso].filter(Boolean).join(' · '), r.previstos !== '' ? ` (${fmt(r.previstos)} pers.)` : ''], 'reservas', 'Sin reservas esta semana.'),
       lista(`Auditorio en ${MESES[partes(hoy).m - 1].toLowerCase()}`, actos, (r) => [r.actividad, r.asistentes !== '' ? ` (${fmt(r.asistentes)} pers.)` : ''], 'auditorio', 'Sin actos apuntados este mes.')));

@@ -182,6 +182,17 @@ prueba('equipo: los dos lo guardan por primera vez a la vez: no sale repetido', 
   assert.deepEqual((await enLaHoja('equipo')).map((p) => p.nombre).sort(), ['CRISTINA', 'JUANJO', 'MARÍA']);
 });
 
+prueba('equipo: los dos lo guardan por primera vez exactamente a la vez: no sale repetido', async () => {
+  for (let k = 0; k < 10; k++) {
+    const { A, B } = await dos();
+    const cfg = { equipo: ['CRISTINA', 'MARÍA', 'JUANJO'] };
+    await Promise.all([asegurarEquipo({ almacen: A, cfg }), asegurarEquipo({ almacen: B, cfg })]);
+    assert.deepEqual((await enLaHoja('equipo')).map((p) => p.nombre).sort(), ['CRISTINA', 'JUANJO', 'MARÍA']);
+    await A.cargar(); await B.cargar();
+    assert.equal(A.lista('equipo').length, 3, 'A ve tres'); assert.equal(B.lista('equipo').length, 3, 'B ve tres');
+  }
+});
+
 prueba('importar en A no borra lo que B acaba de apuntar en otro mes', async () => {
   const { A, B } = await dos();
   await A.crearVarios('visitantes', [vis(1, { fecha: '2026-10-01' }), vis(2, { fecha: '2026-11-01' })]);

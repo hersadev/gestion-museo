@@ -36,12 +36,20 @@ export function siguienteColor(ctx) {
 }
 
 // La primera vez que se cambia algo, se guardan los nombres de config.js para que la lista sea la de la hoja.
+// Si el otro ordenador lo guarda exactamente a la vez, cada nombre queda dos veces: después de guardar se relee y se
+// deja de cada nombre el de id menor (el más antiguo). Los dos ordenadores quitan los mismos, así que siempre queda uno.
 export async function asegurarEquipo(ctx) {
   if (ctx.almacen.lista('equipo').length) return;
   await ctx.almacen.refrescar(['equipo']).catch(() => {}); // a lo mejor ya lo ha guardado el otro ordenador
   if (ctx.almacen.lista('equipo').length) return;
   const base = equipo(ctx).map(({ nombre, color }) => ({ nombre, color }));
-  if (base.length) await ctx.almacen.crearVarios('equipo', base);
+  if (!base.length) return;
+  await ctx.almacen.crearVarios('equipo', base);
+  await ctx.almacen.refrescar(['equipo']).catch(() => {});
+  const vistos = new Set();
+  const sobran = [...ctx.almacen.lista('equipo')].sort((a, b) => (a.id < b.id ? -1 : 1))
+    .filter((p) => { const k = claveNombre(p.nombre); if (vistos.has(k)) return true; vistos.add(k); return false; }).map((p) => p.id);
+  if (sobran.length) await ctx.almacen.borrarVarios('equipo', sobran);
 }
 
 /** Nombre de una persona con su color (una barra a la izquierda y un fondo suave; el texto sigue en el color normal). */

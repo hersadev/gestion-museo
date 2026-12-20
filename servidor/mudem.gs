@@ -22,9 +22,9 @@
 var RUTAS = /^(|:batchUpdate|\/values:batchGet|\/values:batchUpdate|\/values\/[^\/?#]+(:append)?)$/;
 var METODOS = ['GET', 'POST', 'PUT'];
 var PETICIONES = ['addSheet', 'updateCells', 'repeatCell', 'updateDimensionProperties', 'addConditionalFormatRule', 'addProtectedRange', 'deleteDuplicates'];
-// Permisos: Google los deduce del código. Si solo viera getActiveSpreadsheet daría el permiso reducido «solo esta
-// hoja», que la API de Sheets no acepta («insufficient authentication scopes»). Por eso comprobar() usa openById:
-// así pide el de las hojas de cálculo. Tampoco se le pone @OnlyCurrentDoc, por lo mismo.
+// Permisos: van escritos en servidor/appsscript.json (el manifiesto del proyecto). Si se dejara que Google los
+// dedujera del código, daría el permiso reducido «solo esta hoja», que la API de Sheets no acepta («insufficient
+// authentication scopes»).
 
 function doGet() {
   return responder(200, { app: 'mudem' });

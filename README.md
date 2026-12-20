@@ -76,8 +76,10 @@ Se hace con la cuenta de Google del museo, la que será dueña de la hoja. No ha
 1. En Drive, crear una hoja de cálculo en blanco (por ejemplo «MUDEM · Base de datos»). La app crea sola sus
    pestañas la primera vez.
 2. En la hoja: **Extensiones → Apps Script**. Borrar lo que haya, pegar todo el contenido de
-   [servidor/mudem.gs](servidor/mudem.gs) y guardar (icono del disquete). En **Servicios (+)** añadir
-   **Google Sheets API** (así queda activada la API que usa el script).
+   [servidor/mudem.gs](servidor/mudem.gs) y guardar (icono del disquete). Luego los permisos: en
+   **Configuración del proyecto** (engranaje de la izquierda) marcar *Mostrar el archivo de manifiesto
+   «appsscript.json» en el editor*; volver al editor, abrir `appsscript.json`, sustituir todo por el contenido de
+   [servidor/appsscript.json](servidor/appsscript.json) y guardar. (Activa también la API de Sheets.)
 3. Arriba, elegir la función **comprobar** y pulsar **Ejecutar**: Google pide los permisos. Aceptarlos todos
    (con una cuenta normal avisa de que la aplicación no está verificada: *Configuración avanzada → Ir a … (no
    seguro)*; es el script que se acaba de pegar). Marcar todas las casillas si las hay.

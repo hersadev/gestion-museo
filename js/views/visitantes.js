@@ -22,7 +22,7 @@ function campos(v = {}, { nuevo, espacios = CODIGOS.espacio } = {}) {
     nuevo ? null : { k: 'turno', etiqueta: 'Turno', tipo: 'botones', opciones: [['M', 'Mañana'], ['T', 'Tarde']], ancho: 1, inicial: turnoDeHora(v.hora || ahora()) },
     nuevo ? null : { k: 'hora', etiqueta: 'Hora', tipo: 'time', ancho: 1, inicial: ahora(), obligatorio: true },
     { k: 'contacto', etiqueta: 'Vía de contacto', tipo: 'botones', opciones: opciones('contacto'), ancho: 2, inicial: 'P', obligatorio: true },
-    { k: 'visitantes', etiqueta: 'Nº visitantes', tipo: 'number', min: 1, max: 999, paso: 1, entero: true, ancho: nuevo ? 2 : 1, inicial: 1, obligatorio: true },
+    { k: 'visitantes', etiqueta: 'Nº visitantes', tipo: 'number', min: 1, max: 999, paso: 1, entero: true, ancho: nuevo ? 2 : 1, obligatorio: true },
     { k: 'edad', etiqueta: 'Edad', tipo: 'botones', opciones: opciones('edad'), ancho: nuevo ? 4 : 3, obligatorio: true },
     { k: 'procedencia', etiqueta: 'Procedencia', lista: SUGERENCIAS, ancho: 2, inicial: 'MOLINA', obligatorio: true },
     { k: 'tipo', etiqueta: 'Tipo de visitante', tipo: 'botones', opciones: opciones('tipo'), ancho: 2, inicial: 'R', obligatorio: true },
@@ -135,8 +135,8 @@ export function render(ctx) {
       { t: 'Procedencia', v: (r) => r.procedencia, clase: 'largo' },
       { t: 'Tipo', v: (r) => r.tipo },
       { t: 'Serv.', v: (r) => r.categoria },
-      { t: 'Espacio', v: (r) => varios(r.espacio).map((c) => nombreEspacio(c, espacios)).join(' · ') },
       { t: 'Conoc.', v: (r) => r.conocido },
+      { t: 'Espacio', v: (r) => varios(r.espacio).map((c) => nombreEspacio(c, espacios)).join(' · ') },
       { t: 'Observaciones', v: (r) => r.observaciones, clase: 'largo' },
     ], delDia, { alPulsar: editar }) : vacio('Todavía no hay registros este día.'));
 

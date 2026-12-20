@@ -164,9 +164,23 @@ node tests/dos-ordenadores.mjs  # dos ordenadores a la vez contra la misma hoja 
 node tests/vistas.mjs         # pestañas de lectura: se crean, leen las columnas correctas y no estorban
 node tests/estadisticas.mjs   # espacios (también los de información) e incidencias en Estadísticas
 node tests/excel-anio.mjs     # Excel del año: una hoja por mes, igual que la del mes, y se vuelve a importar igual
+node tests/ano-completo.mjs   # un año entero con dos ordenadores a la vez: todo lo apuntado, cruzado y comprobado
 ```
 
 `verificar.mjs` necesita la carpeta `Pantillas/`. La conexión real con Google no se puede probar sin un ID de
 cliente: `sheets.mjs`, `dos-ordenadores.mjs` y `vistas.mjs` comprueban la lógica contra [tests/hoja-falsa.mjs](tests/hoja-falsa.mjs),
 no el servicio de Google. La hoja falsa no calcula fórmulas: cómo se ven las pestañas de lectura solo se puede
 comprobar en una hoja de Google de verdad.
+
+`ano-completo.mjs` también se puede lanzar contra una hoja de Google de verdad (mejor una de pruebas): así se
+comprueba además lo que enseñan las pestañas de lectura. Hace falta un permiso de una hora: en
+<https://developers.google.com/oauthplayground> se pone el alcance `https://www.googleapis.com/auth/spreadsheets`,
+**Authorize APIs** y **Exchange authorization code for tokens**, y se copia el *Access token*. Luego:
+
+```sh
+HOJA=<id de la hoja> TOKEN=<ya29…> node tests/ano-completo.mjs            # unos 8 minutos
+HOJA=<id de la hoja> TOKEN=<ya29…> node tests/ano-completo.mjs --vistas   # solo las pestañas de lectura
+HOJA=<id de la hoja> TOKEN=<ya29…> node tests/ano-completo.mjs --limpiar  # quita lo que creó la prueba
+```
+
+Al terminar, en <https://myaccount.google.com/permissions> se quita el acceso de «OAuth 2.0 Playground».

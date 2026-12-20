@@ -8,7 +8,7 @@ Aplicación web para llevar desde un mismo sitio lo que hasta ahora estaba en cu
 | **Estadísticas** | las sumas a mano de cada mes | Todas las cifras del apartado 4 del informe mensual, el texto listo para pegar y la hoja del mes en Excel (o el año entero, con una hoja por mes). Además, los visitantes por espacio (y cuántos solo vinieron a preguntar) y las incidencias del mes. |
 | **Reservas** | `Reservas` | Visitas guiadas, talleres y actividades, con lista de inscritos y asistencia. |
 | **Talleres** | las listas de inscritos de `Reservas` | Talleres con plazas, acompañantes (talleres familiares) e inscripción; el día del taller se pasa lista y quienes vienen se apuntan solos en Visitantes. |
-| **Auditorio** | `AUDITORIO` | Actos del auditorio y nº de asistentes. |
+| **Auditorio** | `AUDITORIO` | Actos del auditorio con el nº de personas: se apuntan cuando ya se han hecho, con el número que nos pasan. |
 | **Planning** | `PLANNING MUDEM` | Turnos de mañana y tarde, y horas por persona. Los festivos (los días en rojo del Excel) salen en rojo y sus turnos y horas se cuentan aparte, para el plus por fiesta. Cada mes tiene sus notas (permisos, compensaciones, talleres…); al importar se traen las que hay escritas a la derecha del calendario. |
 | **Incidencias** | — | Incidencias de cada mes: día, quién la detectó, dónde, qué ha pasado, si se ha seguido el cumplimiento y si se ha hecho foto. |
 

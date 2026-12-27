@@ -107,6 +107,8 @@ export const fechaValida = (f) => {
   return y >= 1900 && y <= 2200 && mes >= 1 && mes <= 12 && d >= 1 && d <= diasDelMes(y, mes);
 };
 export const turnoDeHora = (hora) => (parseInt(String(hora).slice(0, 2), 10) < 15 ? 'M' : 'T');
+// Turno de un registro: el apuntado; si no tiene, el de su hora; sin ninguno de los dos, mañana.
+export const turnoDe = (r) => (/^[MT]$/.test(r.turno) ? r.turno : r.hora ? turnoDeHora(r.hora) : 'M');
 
 export const num = (v) => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 

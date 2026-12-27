@@ -1,5 +1,5 @@
 // Registro diario de visitantes (sustituye a la hoja «Datos Estadísticos»).
-import { CODIGOS, ESPACIOS_INFO, MESES, hoyISO, sumarDias, fechaLarga, fechaCorta, turnoDeHora, pad, num, partes, varios, claveMes } from '../schema.js';
+import { CODIGOS, ESPACIOS_INFO, MESES, hoyISO, sumarDias, fechaLarga, fechaCorta, turnoDeHora, turnoDe, pad, num, partes, varios, claveMes } from '../schema.js';
 import { espaciosDelMes, extrasDelMes, nombreDeCodigo, sinEspacioPorObservaciones, anadirEspacio, quitarEspacio, visitasCon } from '../espacios.js';
 import { pct } from '../stats.js';
 import { SUGERENCIAS, tipoSugerido } from '../geo.js';
@@ -47,18 +47,47 @@ function formVisitante(valores, opciones) {
 
 const limpiar = (v) => ({ ...v, procedencia: v.procedencia.toUpperCase() });
 
-const dato = (etiqueta, valor, detalle, clase = '') => h('div', { class: `dato ${clase}` }, h('span', { class: 'dato-etiqueta' }, etiqueta), h('span', { class: 'dato-valor' }, valor), detalle ? h('span', { class: 'dato-detalle' }, detalle) : null);
+const dato = (etiqueta, valor, detalle, clase = '', extra = null) => h('div', { class: `dato ${clase}` }, h('span', { class: 'dato-etiqueta' }, etiqueta), h('span', { class: 'dato-valor' }, valor), detalle ? h('span', { class: 'dato-detalle' }, detalle) : null, extra);
+
+// Auditorio y Taller no llevan el reparto por turnos: tienen su propia hora.
+const SIN_TURNOS = new Set(['AUD', 'TAL']);
+const NS = 'http://www.w3.org/2000/svg';
+const iconoReloj = () => {
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  const circulo = document.createElementNS(NS, 'circle');
+  for (const [k, v] of [['cx', 8], ['cy', 8], ['r', 6.25]]) circulo.setAttribute(k, v);
+  const agujas = document.createElementNS(NS, 'path');
+  agujas.setAttribute('d', 'M8 4.5V8l2.5 1.5');
+  svg.append(circulo, agujas);
+  return svg;
+};
+// Icono de la casilla: al pasar el ratón (o al tocarlo en el móvil) dice cuántos fueron por la mañana y cuántos por la tarde.
+function porTurnos(nombre, { M, T }) {
+  const total = M + T;
+  const fila = (t, n) => [h('span', {}, t), h('span', { class: 'num' }, fmt(n)), h('span', { class: 'turnos-pct' }, pct(n, total, 0))];
+  return h('span', { class: 'turnos no-imprimir' },
+    h('button', { class: 'turnos-icono', type: 'button', 'aria-label': `${nombre}: ${fmt(M)} por la mañana y ${fmt(T)} por la tarde`,
+      // Safari no da el foco a un botón al tocarlo: sin esto, en el iPhone no se abriría.
+      onclick: (e) => e.currentTarget.focus() }, iconoReloj()),
+    h('span', { class: 'turnos-caja', 'aria-hidden': 'true' },
+      h('span', { class: 'turnos-titulo' }, 'Por turnos'), fila('Mañana', M), fila('Tarde', T)));
+}
 
 // Visitantes del día por espacio (los de siempre y los extra del mes). Quien va a varios cuenta en cada uno, así
 // que la suma puede pasar del total.
 function desglose(delDia, total, espacios) {
-  const n = (codigo) => delDia.filter((r) => varios(r.espacio).includes(codigo)).reduce((s, r) => s + num(r.visitantes), 0);
+  const turnos = (codigo) => delDia.filter((r) => varios(r.espacio).includes(codigo)).reduce((s, r) => { s[turnoDe(r)] += num(r.visitantes); return s; }, { M: 0, T: 0 });
   const sinEspacio = delDia.filter((r) => !varios(r.espacio).length).reduce((s, r) => s + num(r.visitantes), 0);
   const repartidos = delDia.some((r) => varios(r.espacio).length > 1);
   return h('section', { class: 'desglose', 'aria-label': 'Visitantes del día por espacio' },
     h('div', { class: 'datos espacios' },
       dato('Total del día', fmt(total), `${fmt(delDia.length)} ${delDia.length === 1 ? 'registro' : 'registros'}`, 'total'),
-      espacios.map(([codigo, nombre]) => { const v = n(codigo); return dato(nombre, fmt(v), total ? pct(v, total, 0) : null, BASE_ESPACIO.has(codigo) ? '' : 'extra'); }),
+      espacios.map(([codigo, nombre]) => {
+        const t = turnos(codigo), v = t.M + t.T;
+        return dato(nombre, fmt(v), total ? pct(v, total, 0) : null, BASE_ESPACIO.has(codigo) ? '' : 'extra', v && !SIN_TURNOS.has(codigo) ? porTurnos(nombre, t) : null);
+      }),
       sinEspacio ? dato('Sin espacio', fmt(sinEspacio), 'registros antiguos o importados') : null),
     repartidos ? h('p', { class: 'nota' }, 'Quien ha ido a varios espacios cuenta en cada uno, por eso la suma de los espacios puede pasar del total.') : null);
 }

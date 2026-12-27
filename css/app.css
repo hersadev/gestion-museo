@@ -156,6 +156,19 @@ tr.pulsable:hover td { background: var(--superficie-2); }
 .datos.espacios { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .datos.espacios .dato { padding: 10px 14px; }
 .datos.espacios .dato-valor { font-size: 1.5rem; }
+/* Reparto por turnos de cada espacio: un reloj arriba a la derecha que, al pasar el ratón o tocarlo, lo despliega. */
+.datos.espacios .dato { position: relative; }
+.dato:has(.turnos) .dato-etiqueta { padding-right: 22px; }
+/* El botón va en la esquina; el desplegable, debajo de la casilla, para no tapar su número. */
+.turnos-icono { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--tinta-2); cursor: help; }
+.turnos-icono svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.turnos:hover .turnos-icono, .turnos-icono:focus-visible { background: var(--superficie-2); color: var(--acento); }
+.turnos-caja { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: grid; grid-template-columns: auto auto auto; gap: 4px 12px; align-items: baseline; min-width: 170px; padding: 10px 12px; background: var(--superficie); border: 1px solid var(--borde-fuerte); border-radius: var(--radio); box-shadow: 0 6px 18px rgb(20 15 10 / .16); font-size: .9rem; white-space: nowrap; opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .12s, transform .12s, visibility .12s; pointer-events: none; }
+.turnos:hover .turnos-caja, .turnos:focus-within .turnos-caja { opacity: 1; visibility: visible; transform: none; }
+.turnos-titulo { grid-column: 1 / -1; font-size: .75rem; font-weight: 600; color: var(--tinta-2); text-transform: uppercase; letter-spacing: .03em; }
+.turnos-caja .num { font-weight: 650; font-variant-numeric: tabular-nums; }
+.turnos-pct { color: var(--tinta-2); font-size: .85rem; text-align: right; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .turnos-caja { transition: none; } }
 .dato.principal .dato-valor { font-size: 2.3rem; }
 .grupo { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .grupo-titulo { margin: 0; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--tinta-2); padding-bottom: 6px; border-bottom: 1px solid var(--borde); }
@@ -275,6 +288,8 @@ details ul { margin: 6px 0 0; padding-left: 20px; font-size: .875rem; max-height
   .datos:has(.dato.principal) .dato:not(.principal) { padding: 10px 12px; }
   .datos:has(.dato.principal) .dato:not(.principal) .dato-valor { font-size: 1.35rem; }
   .dato.principal { grid-column: 1 / -1; }
+  .turnos-icono { top: 2px; right: 2px; width: 36px; height: 36px; }
+  .dato:has(.turnos) .dato-etiqueta { padding-right: 28px; }
   .barra-aviso { padding: 10px 16px; }
 }
 /* ---------- talleres ---------- */

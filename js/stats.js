@@ -1,5 +1,5 @@
 // Estadísticas mensuales de visitantes: las mismas cifras que pide el apartado 4 del informe mensual.
-import { CODIGOS, ESPACIOS_INFO, MESES, DIAS, claveMes, diaSemana, num, iso, turnoDeHora, varios } from './schema.js';
+import { CODIGOS, ESPACIOS_INFO, MESES, DIAS, claveMes, diaSemana, num, iso, turnoDe, varios } from './schema.js';
 import { clasificar } from './geo.js';
 import { espaciosDelMes } from './espacios.js';
 
@@ -65,8 +65,7 @@ export function calcular({ visitantes = [], reservas = [], auditorio = [], incid
   for (const r of regs) {
     const n = num(r.visitantes);
     semana[diaSemana(r.fecha)] += n;
-    const t = /^[MT]$/.test(r.turno) ? r.turno : r.hora ? turnoDeHora(r.hora) : 'M';
-    turnos[t] += n;
+    turnos[turnoDe(r)] += n;
     sumar(dias, r.fecha, n);
   }
   // Lunes a domingo; el lunes (día de cierre) solo aparece si tuvo visitantes.

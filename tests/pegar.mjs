@@ -1,0 +1,91 @@
+// Pegar en Visitantes filas copiadas del Excel de Datos Estadísticos: se copien desde la columna que se copien, con
+// la fecha solo en la primera fila de cada día, con los «Total día» y con lo que hay a la derecha de la tabla.
+// Uso: node tests/pegar.mjs
+import assert from 'node:assert/strict';
+import { analizarPegado, columnaInicial, leerTabla } from '../js/pegar.js';
+
+const T = (...filas) => filas.map((f) => f.join('\t')).join('\r\n') + '\r\n';
+const dia = '2026-04-20';
+
+// Así sale al copiar las filas enteras de la hoja de abril (columnas A a N): fecha solo en la primera fila del día,
+// subtotales con el número y nada más, y el resumen de la derecha (MARTES 148…).
+const enteras = T(
+  ['DÍA SEMANA', 'FECHA', 'M/T', 'HORA', 'CONTACTO (P, Tlf y E)', 'Nº VISITANTES', ' EDADES   (<30, 30-45, 46-65, >65, F, G y D)', 'PROCEDENCIA', 'TIPO VISITANTE (T, V, R y 2ªR)', 'CATEGORÍA (L, VG e I)', '¿Cómo ha conocido el centro? (P, A, W, OT, Y y O)', 'Observaciones', '', ''],
+  ['JUEVES', '2/04/2026', 'M', '12:00', 'P', '3', 'F', 'MOLINA', 'R', 'I', 'O', 'INFO MUS', '', ''],
+  ['', '', 'M', '12:25', 'TLF', '1', 'D', 'MOLINA', 'R', 'I', 'O', 'INFO MUS', '', ''],
+  ['', '', 'M', '13:00', 'P', '3', 'F', 'MOLINA', 'R', 'VG', 'P', 'METEORITO', '', ''],
+  ['', '', '', '', '', '7', '', '', '', '', '', '', '', ''],
+  ['SÁBADO', '4/04/2026', 'M', '11:25', 'P', '2', 'F', 'MOLINA', 'R', 'I', 'A', 'INFO MUS', 'MARTES', '148'],
+  ['', '', 'T', '18:44', 'P', '3', 'G', 'MOLINA', 'R', 'I', 'O', 'INFO MUS', 'JUEVES', '41'],
+  ['', '', '', '', '', '5', '', '', '', '', '', '', 'VIERNES', '57'],
+  ['MIÉRCOLES', '8//04/2026', 'M', '13:06', 'E', '1', 'D', 'TORRES COTILLAS', 'V', 'I', 'W', 'INFO MUS', '', ''],
+  ['', '', 'M', '13:35', 'P', '2', '30-45', 'BARCELONA', 'T', 'VG', 'A', 'METEORITO', 'VG', '83'],
+  ['VIERNES', '10/04/2026', 'M', '10:30', 'P', '36', 'G', 'MOLINA', 'R', 'VG', 'O', 'TALLER Y METEORITO', 'TLF', '14'],
+  ['', '', 'T', '17.43', 'TF', '2', '45-65', 'MURCIA', 'V', 'L', 'Y', '', '', ''],
+  ['', '', '', '', '', '38', '', '', '', '', '', '', '', ''],
+);
+const r = analizarPegado(enteras, { dia, espacioDefecto: 'MUS' });
+assert.equal(r.error, '');
+assert.equal(r.filas.length, 9, 'ni la cabecera ni los «Total día»');
+assert.deepEqual(r.registrar.map((x) => x.fecha), ['2026-04-02', '2026-04-02', '2026-04-02', '2026-04-04', '2026-04-04', '2026-04-08', '2026-04-08', '2026-04-10', '2026-04-10'],
+  'cada fila con la fecha de la primera de su día');
+assert.equal(r.registrar.reduce((s, x) => s + x.visitantes, 0), 53, 'los visitantes de cada fila');
+const ult = r.filas.at(-1).reg;
+assert.deepEqual([ult.hora, ult.turno, ult.contacto, ult.edad, ult.espacio], ['17:43', 'T', 'TLF', '46-65', 'MUS'], 'hora con punto, TF, errata de edad y el espacio elegido (sin observaciones)');
+assert.deepEqual(r.registrar.map((x) => x.espacio), ['IMUS', 'IMUS', 'MET', 'IMUS', 'IMUS', 'IMUS', 'MET', 'MET, TAL', 'MUS'], 'el espacio sale de las observaciones');
+assert.equal(r.registrar[5].procedencia, 'TORRES COTILLAS');
+assert.ok(r.filas.every((f) => !f.error && !f.repetida));
+
+// Copiado desde «M/T» (sin día ni fecha): todo va al día elegido.
+const desdeTurno = T(['M', '11:00', 'P', '4', 'F', 'MOLINA', 'R', 'L', 'Y', 'MUS'], ['T', '17:10', 'E', '2', '>65', 'ALEMANIA', '', 'VG', 'W', '']);
+assert.equal(columnaInicial(leerTabla(desdeTurno)), 2);
+const r2 = analizarPegado(desdeTurno, { dia, espacioDefecto: 'MUS' });
+assert.deepEqual(r2.registrar.map((x) => [x.fecha, x.hora, x.visitantes, x.tipo]), [[dia, '11:00', 4, 'R'], [dia, '17:10', 2, 'T']], 'el tipo vacío sale de la procedencia');
+
+// Copiado desde «Contacto», una sola fila y sin salto de línea final.
+const desdeContacto = 'P\t2\tF\tMOLINA\tR\tI\tY\tINFO MUS';
+assert.equal(columnaInicial(leerTabla(desdeContacto)), 4);
+const r3 = analizarPegado(desdeContacto, { dia });
+assert.deepEqual(r3.registrar.map((x) => [x.contacto, x.visitantes, x.edad, x.espacio, x.hora, x.turno]), [['P', 2, 'F', 'IMUS', '', 'M']]);
+assert.ok(r3.filas[0].avisos.includes('sin hora'));
+
+// Lo que no es de la hoja se dice, no se registra.
+assert.ok(analizarPegado('hola\tqué tal\nesto no\tes la hoja', { dia }).error);
+assert.equal(analizarPegado('', { dia }).filas.length, 0);
+
+// Una fila sin nº de visitantes no se registra; un código que no existe se deja vacío y se avisa.
+const malas = analizarPegado(T(['M', '11:00', 'P', '', 'F', 'MOLINA', 'R', 'L', 'Y', ''], ['M', '11:30', 'P', '3', 'XX', 'MOLINA', 'R', 'L', 'Y', '']), { dia });
+assert.ok(malas.filas[0].error);
+assert.equal(malas.registrar.length, 1);
+assert.equal(malas.registrar[0].edad, '');
+assert.ok(malas.filas[1].avisos.some((a) => a.includes('XX')));
+
+// Las observaciones que no dicen a qué espacio fue se quedan sin espacio, aunque se haya elegido uno para las demás.
+const info = analizarPegado(T(['M', '11:00', 'P', '1', 'D', 'MOLINA', 'R', 'I', 'O', 'INFO AUDITORIO']), { dia, espacioDefecto: 'MUS' });
+assert.equal(info.registrar[0].espacio, '');
+assert.ok(info.filas[0].avisos.includes('sin espacio'));
+
+// Los espacios extra del mes que nombran las observaciones.
+const extra = analizarPegado(T(['M', '11:00', 'P', '6', 'G', 'MOLINA', 'R', 'L', 'O', 'ESCAPE BOX']), { dia, espaciosMes: [{ id: 'a', fecha: '2026-04-01', codigo: 'ESCAPE_BOX', nombre: 'Escape box' }] });
+assert.equal(extra.registrar[0].espacio, 'ESCAPE_BOX');
+
+// Una observación con saltos de línea (Excel la pone entre comillas) no parte la fila.
+const comillas = analizarPegado('M\t11:00\tP\t2\tF\tMOLINA\tR\tL\tY\t"MUS\nY ""BELÉN"""\r\n', { dia });
+assert.equal(comillas.filas.length, 1);
+assert.equal(comillas.registrar[0].observaciones, 'MUS\nY "BELÉN"');
+assert.equal(comillas.registrar[0].espacio, 'MUS, EXP');
+
+// Pegar dos veces lo mismo no lo apunta dos veces; dos filas iguales en el Excel son dos visitas.
+const dos = T(['M', '11:00', 'P', '2', 'F', 'MOLINA', 'R', 'L', 'Y', 'MUS'], ['M', '11:00', 'P', '2', 'F', 'MOLINA', 'R', 'L', 'Y', 'MUS']);
+const primera = analizarPegado(dos, { dia });
+assert.equal(primera.registrar.length, 2);
+const yaUna = analizarPegado(dos, { dia, existentes: [primera.registrar[0]] });
+assert.deepEqual(yaUna.filas.map((f) => f.repetida), [true, false]);
+assert.equal(analizarPegado(dos, { dia, existentes: primera.registrar }).registrar.length, 0);
+assert.equal(analizarPegado(dos, { dia: '2026-04-21', existentes: primera.registrar }).registrar.length, 2, 'otro día no es la misma visita');
+
+// El nombre del día sin la fecha: el siguiente día con ese nombre.
+const sinFecha = analizarPegado(T(['LUNES', '20/04/2026', 'M', '10:00', 'P', '1', 'D', 'MOLINA', 'R', 'L', 'Y', ''], ['MIÉRCOLES', '', 'M', '10:00', 'P', '1', 'D', 'MOLINA', 'R', 'L', 'Y', '']), { dia });
+assert.deepEqual(sinFecha.registrar.map((x) => x.fecha), ['2026-04-20', '2026-04-22']);
+
+console.log('✓ pegar filas del Excel en Visitantes');

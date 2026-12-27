@@ -46,9 +46,13 @@ function leerHora(L, c) {
   return `${pad(n[0])}:${pad(n[1] || 0)}`;
 }
 
-const EDAD_ERRATAS = { '45-65': '46-65', '46-55': '46-65', '46-64': '46-65', '35-45': '30-45', '3-45': '30-45', '<18': '<30', '65': '>65' };
+// Lo mismo a partir del texto que se ve en la celda (al copiar filas del Excel y pegarlas en la app).
+export const fechaDeTexto = (texto, anioDef) => leerFecha(null, { v: String(texto ?? '').trim() }, anioDef);
+export const horaDeTexto = (texto) => { const t = leerHora(null, { v: String(texto ?? '').trim() }); return /^\d\d:\d\d$/.test(t) ? t : ''; };
 
-function codigo(campo, valor, aviso) {
+export const EDAD_ERRATAS = { '45-65': '46-65', '46-55': '46-65', '46-64': '46-65', '35-45': '30-45', '3-45': '30-45', '<18': '<30', '65': '>65' };
+
+export function codigo(campo, valor, aviso) {
   let v = String(valor ?? '').trim().toUpperCase();
   if (!v) return '';
   if (campo === 'edad') v = EDAD_ERRATAS[v] || v;

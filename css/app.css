@@ -231,6 +231,15 @@ dialog.modal::backdrop { background: rgb(20 15 10 / .45); }
 .modal-cuerpo { padding: 18px; overflow-y: auto; }
 .modal-cuerpo > * + * { margin-top: 12px; }
 .modal footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--borde); }
+/* Pegar filas del Excel (Visitantes): lo pegado se ve en columnas y, debajo, cómo se va a registrar. */
+.pegar-area { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; white-space: pre; overflow-x: auto; }
+.pegar-resumen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 8px; }
+.etq.error { background: var(--error-suave); color: var(--error); border-color: transparent; }
+tr.fila-error td { color: var(--error); }
+tr.fila-repetida td { color: var(--tinta-2); text-decoration: line-through; }
+tr.fila-repetida td.estado { text-decoration: none; }
+tr.fila-aviso td.estado { color: var(--aviso); }
+tr.fila-error td.estado, tr.fila-aviso td.estado { font-weight: 600; }
 .importe + .importe { border-top: 1px solid var(--borde); padding-top: 12px; }
 .importe > * + * { margin-top: 8px; }
 .importe h3 { margin: 0; }

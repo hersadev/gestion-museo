@@ -4,7 +4,7 @@ Aplicación web para llevar desde un mismo sitio lo que hasta ahora estaba en cu
 
 | Sección | Sustituye a | Qué hace |
 |---|---|---|
-| **Visitantes** | `Datos Estadísticos` | Registro diario de visitantes con los mismos códigos (P/TLF/E, edades, R/V/T, VG/L/I…) y el espacio al que van (museo, exposición temporal, meteorito, auditorio, taller, o Info MUS / Info Expo Temporal para quien solo viene a preguntar; puede ser más de uno), con el desglose del día arriba. |
+| **Visitantes** | `Datos Estadísticos` | Registro diario de visitantes con los mismos códigos (P/TLF/E, edades, R/V/T, VG/L/I…) y el espacio al que van (museo, exposición temporal, meteorito, auditorio, taller, o Info MUS / Info Expo Temporal para quien solo viene a preguntar; puede ser más de uno), con el desglose del día arriba. **Pegar del Excel** (o ⌘V / Ctrl+V en la pantalla) registra de una vez varias filas copiadas de la hoja de Datos Estadísticos, con una vista previa antes de guardar. |
 | **Estadísticas** | las sumas a mano de cada mes | Todas las cifras del apartado 4 del informe mensual, el texto listo para pegar y la hoja del mes en Excel (o el año entero, con una hoja por mes). Además, los visitantes por espacio (y cuántos solo vinieron a preguntar) y las incidencias del mes. |
 | **Reservas** | `Reservas` | Visitas guiadas, talleres y actividades, con lista de inscritos y asistencia. |
 | **Talleres** | las listas de inscritos de `Reservas` | Talleres con plazas, acompañantes (talleres familiares) e inscripción con la edad del participante y si ya había venido a algún taller (si alguien con el mismo nombre vino antes, lo avisa y propone «Repite»); el día del taller se pasa lista y quienes vienen se apuntan solos en Visitantes. Abajo, lo que pide el informe del mes (asistentes, edades, primera vez o repiten) y el texto de los talleres listo para pegar. |
@@ -69,6 +69,25 @@ subtotal, columnas que cambian de sitio de un mes a otro, listas sueltas debajo 
 escribir con fiabilidad. Lo que contienen se trae con el importador.
 Al importar un mes se sustituye lo que hubiera de ese mes, salvo lo que solo existe en la app: los talleres y
 reservas con lista de inscritos y los visitantes que apuntó un taller (si el Excel trae alguno igual, no se duplica).
+
+### Pegar filas del Excel en Visitantes
+
+Para pasar visitas apuntadas en el Excel sin importar el mes entero: se seleccionan las filas en la hoja de Datos
+Estadísticos, se copian y, en **Visitantes**, se pulsa **Pegar del Excel** (o directamente ⌘V / Ctrl+V en la
+pantalla). Sale una vista previa con cada fila tal como se va a registrar y, al pulsar **Registrar**, se guardan
+todas juntas.
+
+- Se puede copiar desde cualquier columna (con el día y la fecha o desde «M/T», «Contacto»…): la app mira qué encaja
+  en cada columna para saber desde cuál empieza. Lo que haya a la derecha de «Observaciones» no se usa.
+- La fecha solo está en la primera fila de cada día: las de debajo son de ese día. Las filas sin ninguna fecha van al
+  día que se está viendo en Visitantes. Los «Total día» y la fila de títulos se saltan.
+- Los códigos se leen como al importar la plantilla (TF → TLF, 45-65 → 46-65…). Lo que no se reconoce se deja vacío y
+  se avisa en la vista previa; una fila sin nº de visitantes no se registra.
+- El espacio sale de las observaciones (también los espacios extra del mes). Las filas sin observaciones van al
+  espacio que se elija en la ventana (el museo, si no se cambia); las que tienen observaciones que no dicen a qué
+  espacio fueron («INFO AUDITORIO»…) se quedan sin espacio.
+- Lo que ya está registrado no se repite: si se pega dos veces lo mismo, la segunda vez no se apunta nada. Antes de
+  guardar se relee la hoja, por si otro ordenador acaba de apuntar esas mismas filas.
 
 Las fechas y horas escritas a mano en la hoja se leen bien aunque Google las guarde como fecha. Los cambios se
 envían de uno en uno y en orden; si Google pide esperar, la app lo reintenta sola unos segundos después.
@@ -194,6 +213,7 @@ js/geo.js           clasificación de la procedencia (Molina / Región / provinc
 js/stats.js         cálculo de las estadísticas y texto del informe
 js/talleres.js      talleres: quién vino, si repite y texto de los talleres del mes para el informe
 js/excel.js         importación de las plantillas y exportación de la hoja mensual y del año
+js/pegar.js         filas copiadas del Excel y pegadas en Visitantes
 js/store.js         almacén en memoria y modo local
 js/sheets.js        conexión con el script de la hoja y lectura/escritura en ella
 js/vistas.js        pestañas de solo lectura de la hoja de Drive (una fórmula cada una)
@@ -218,6 +238,7 @@ node tests/espacios-mes.mjs   # espacios extra de un mes: solo salen en su mes, 
 node tests/espacios-excel.mjs # Datos Estadísticos: el espacio sale de las observaciones (el belén es la exposición temporal)
 node tests/estadisticas.mjs   # espacios (también los de información) e incidencias en Estadísticas
 node tests/excel-anio.mjs     # Excel del año: una hoja por mes, igual que la del mes, y se vuelve a importar igual
+node tests/pegar.mjs          # pegar filas copiadas del Excel en Visitantes: columnas, fechas, totales y repetidas
 node tests/ano-completo.mjs   # un año entero con dos ordenadores a la vez: todo lo apuntado, cruzado y comprobado
 ```
 

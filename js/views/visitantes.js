@@ -1,9 +1,10 @@
 // Registro diario de visitantes (sustituye a la hoja «Datos Estadísticos»).
-import { CODIGOS, ESPACIOS_INFO, MESES, hoyISO, sumarDias, fechaLarga, turnoDeHora, pad, num, partes, varios, claveMes } from '../schema.js';
+import { CODIGOS, ESPACIOS_INFO, MESES, hoyISO, sumarDias, fechaLarga, fechaCorta, turnoDeHora, pad, num, partes, varios, claveMes } from '../schema.js';
 import { espaciosDelMes, extrasDelMes, nombreDeCodigo, sinEspacioPorObservaciones, anadirEspacio, quitarEspacio, visitasCon } from '../espacios.js';
 import { pct } from '../stats.js';
 import { SUGERENCIAS, tipoSugerido } from '../geo.js';
-import { h, formulario, tabla, cabecera, vacio, modal, confirmar, intentar, fmt } from '../ui.js';
+import { analizarPegado } from '../pegar.js';
+import { h, formulario, tabla, cabecera, vacio, modal, confirmar, intentar, fmt, toast } from '../ui.js';
 
 const OBS = ['MUS', 'INFO MUS', 'INFO MOLINA', 'INFO AUDITORIO'];
 const ahora = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -62,6 +63,17 @@ function desglose(delDia, total, espacios) {
     repartidos ? h('p', { class: 'nota' }, 'Quien ha ido a varios espacios cuenta en cada uno, por eso la suma de los espacios puede pasar del total.') : null);
 }
 
+// Pegar con ⌘V / Ctrl+V en la pantalla de Visitantes (sin estar escribiendo en un campo) abre «Pegar del Excel» con lo
+// copiado. abrirPegar y pantalla son los de la última vez que se pintó la pantalla.
+let abrirPegar = null, pantalla = null;
+document.addEventListener('paste', (e) => {
+  if (!pantalla?.isConnected || document.querySelector('dialog[open]') || e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+  const texto = e.clipboardData?.getData('text/plain') || '';
+  if (!texto.includes('\t')) return; // una sola celda o algo que no es una tabla
+  e.preventDefault();
+  abrirPegar(texto);
+});
+
 export function render(ctx) {
   const { almacen, estado } = ctx;
   // Sin día elegido se trabaja en «hoy» (también si la pestaña sigue abierta al cambiar de día).
@@ -104,6 +116,79 @@ export function render(ctx) {
     m.el.addEventListener('close', () => { if (reloj) clearInterval(reloj); });
   };
 
+  // --- pegar filas copiadas del Excel de Datos Estadísticos ---
+  const pegar = (textoInicial = '') => {
+    const area = h('textarea', { class: 'texto-largo pegar-area', rows: 5, 'aria-label': 'Filas copiadas del Excel', spellcheck: 'false',
+      placeholder: 'Pega aquí las filas copiadas del Excel (⌘V o Ctrl+V)' }, textoInicial);
+    const fEsp = formulario([{ k: 'espacio', etiqueta: 'Espacio de las filas sin observaciones', tipo: 'casillas', opciones: opciones('espacio', espacios), ancho: 4, inicial: 'MUS' }]);
+    fEsp.el.classList.add('form-ancha');
+    const resultado = h('div', { class: 'pegar-resultado' });
+    const analizar = (texto, espacioDefecto) => analizarPegado(texto, { dia, existentes: almacen.lista('visitantes'), espaciosMes: almacen.lista('espaciosMes'), espacioDefecto });
+    const registrar = () => {
+      const texto = area.value, espacioDefecto = fEsp.leer().espacio;
+      m.cerrar();
+      intentar(async () => {
+        // Por si el otro ordenador acaba de apuntar algo de esto: lo que ya esté no se repite.
+        await almacen.refrescar(['visitantes', 'espaciosMes']).catch(() => {});
+        const r = analizar(texto, espacioDefecto), repetidas = r.filas.filter((f) => f.repetida).length;
+        if (!r.registrar.length) return toast('No se ha registrado nada: esas filas ya estaban registradas');
+        await almacen.crearVarios('visitantes', r.registrar);
+        const personas = r.registrar.reduce((s, x) => s + num(x.visitantes), 0);
+        toast(`Registradas ${fmt(r.registrar.length)} ${r.registrar.length === 1 ? 'fila' : 'filas'} (${fmt(personas)} ${personas === 1 ? 'visitante' : 'visitantes'})${repetidas ? ` · ${fmt(repetidas)} ya estaban` : ''}`);
+        // Si todo es de otro día, se va a ese día para verlo.
+        const fechas = [...new Set(r.registrar.map((x) => x.fecha))];
+        if (fechas.length === 1 && fechas[0] !== dia) irA(fechas[0]);
+      });
+    };
+    const boton = h('button', { class: 'btn primario', type: 'button', onclick: registrar }, 'Registrar');
+    const pintar = () => {
+      const r = analizar(area.value, fEsp.leer().espacio);
+      const n = r.registrar.length, personas = r.registrar.reduce((s, x) => s + num(x.visitantes), 0);
+      const repetidas = r.filas.filter((f) => f.repetida).length, conError = r.filas.filter((f) => f.error).length, conAviso = r.filas.filter((f) => !f.error && !f.repetida && f.avisos.length).length;
+      const fechas = [...new Set(r.registrar.map((x) => x.fecha))].sort();
+      boton.disabled = !n;
+      boton.textContent = n ? `Registrar ${fmt(n)} ${n === 1 ? 'fila' : 'filas'}` : 'Registrar';
+      resultado.replaceChildren(...[
+        r.error ? h('p', { class: 'error', role: 'alert' }, r.error) : null,
+        !r.error && area.value.trim() && !r.filas.length ? h('p', { class: 'aviso' }, 'No hay ninguna fila con visitantes en lo pegado.') : null,
+        r.filas.length ? h('p', { class: 'pegar-resumen' },
+          h('strong', {}, n ? `${fmt(n)} ${n === 1 ? 'fila' : 'filas'} · ${fmt(personas)} ${personas === 1 ? 'visitante' : 'visitantes'}` : 'Nada nuevo que registrar'),
+          fechas.length === 1 ? ` · ${fechaLarga(fechas[0]).toLowerCase()}` : fechas.length ? ` · ${fmt(fechas.length)} días, del ${fechaCorta(fechas[0])} al ${fechaCorta(fechas.at(-1))}` : '',
+          repetidas ? h('span', { class: 'etq' }, `${fmt(repetidas)} ya registradas: no se repiten`) : null,
+          conError ? h('span', { class: 'etq error' }, `${fmt(conError)} sin nº de visitantes: no se registran`) : null,
+          conAviso ? h('span', { class: 'etq aviso' }, `${fmt(conAviso)} con avisos: revísalas`) : null) : null,
+        r.filas.length ? tabla([
+          { t: 'Fecha', v: (f) => fechaCorta(f.reg.fecha).slice(0, 5) },
+          { t: 'M/T', v: (f) => f.reg.turno },
+          { t: 'Hora', v: (f) => f.reg.hora },
+          { t: 'Cont.', v: (f) => f.reg.contacto },
+          { t: 'Nº', v: (f) => (f.reg.visitantes ? fmt(f.reg.visitantes) : ''), clase: 'num' },
+          { t: 'Edad', v: (f) => f.reg.edad },
+          { t: 'Procedencia', v: (f) => f.reg.procedencia, clase: 'largo' },
+          { t: 'Tipo', v: (f) => f.reg.tipo },
+          { t: 'Serv.', v: (f) => f.reg.categoria },
+          { t: 'Conoc.', v: (f) => f.reg.conocido },
+          { t: 'Espacio', v: (f) => varios(f.reg.espacio).map((c) => nombreEspacio(c, espaciosDe(f.reg.fecha))).join(' · ') },
+          { t: 'Observaciones', v: (f) => f.reg.observaciones, clase: 'largo' },
+          { t: 'Revisar', v: (f) => (f.error ? `${f.error}: no se registra` : f.repetida ? 'Ya está registrada: no se repite' : f.avisos.join(' · ')), clase: 'largo estado' },
+        ], r.filas, { claseFila: (f) => (f.error ? 'fila-error' : f.repetida ? 'fila-repetida' : f.avisos.length ? 'fila-aviso' : null) }) : null,
+      ].filter(Boolean));
+    };
+    area.addEventListener('input', pintar);
+    fEsp.el.addEventListener('change', pintar);
+    const m = modal({
+      titulo: 'Pegar filas del Excel', ancho: 1200,
+      contenido: [
+        h('p', { class: 'nota' }, 'En el Excel de Datos Estadísticos, selecciona las filas (con el día y la fecha o desde cualquier otra columna), cópialas y pégalas aquí. ',
+          `Los «Total día» se saltan solos y las filas sin fecha van al ${fechaLarga(dia).toLowerCase()}. El espacio sale de las observaciones, como al importar el Excel.`),
+        area, fEsp.el, resultado],
+      acciones: [h('button', { class: 'btn', type: 'button', onclick: () => m.cerrar() }, 'Cancelar'), boton],
+    });
+    pintar();
+    if (!textoInicial) area.focus();
+  };
+  abrirPegar = pegar;
+
   // --- lista del día ---
   const editar = (r) => {
     const fe = formVisitante(r, { espacios: espaciosDe(r.fecha) });
@@ -140,7 +225,7 @@ export function render(ctx) {
       { t: 'Observaciones', v: (r) => r.observaciones, clase: 'largo' },
     ], delDia, { alPulsar: editar }) : vacio('Todavía no hay registros este día.'));
 
-  return h('div', { class: 'vista' },
+  pantalla = h('div', { class: 'vista' },
     cabecera('Visitantes',
       h('div', { class: 'selector-mes' },
         h('button', { class: 'icono', type: 'button', 'aria-label': 'Día anterior', onclick: () => irA(sumarDias(dia, -1)) }, '‹'),
@@ -148,11 +233,13 @@ export function render(ctx) {
         h('button', { class: 'icono', type: 'button', 'aria-label': 'Día siguiente', onclick: () => irA(sumarDias(dia, 1)) }, '›')),
       dia !== hoyISO() ? h('button', { class: 'btn', type: 'button', onclick: () => irA(hoyISO()) }, 'Hoy') : null,
       h('button', { class: 'btn', type: 'button', onclick: () => { const p = partes(dia); estado.anio = p.y; estado.mes = p.m; ctx.ir('estadisticas'); } }, 'Estadísticas del mes'),
+      h('button', { class: 'btn', type: 'button', title: 'Registra varias visitas a la vez a partir de filas copiadas del Excel', onclick: () => pegar() }, 'Pegar del Excel'),
       h('button', { class: 'btn primario', type: 'button', onclick: nueva }, '+ Nueva entrada')),
     h('p', { class: 'subtitulo' }, fechaLarga(dia)),
     desglose(delDia, total, espacios),
     lista,
     tarjetaEspaciosMes(ctx, mes, nombreMes));
+  return pantalla;
 }
 
 // Espacios extra del mes: se añaden y se quitan aquí. Debajo, lo que pone en observaciones en las visitas del mes que

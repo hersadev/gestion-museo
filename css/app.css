@@ -239,8 +239,8 @@ tr.fila-error td { color: var(--error); }
 tr.fila-repetida td { color: var(--tinta-2); text-decoration: line-through; }
 tr.fila-repetida td.estado { text-decoration: none; }
 tr.fila-aviso td.estado { color: var(--aviso); }
-tr.fila-actualiza td.estado, tr.fila-actualiza td.num { color: var(--ok); font-weight: 600; }
-tr.fila-actualiza td.num { white-space: nowrap; }
+tr.fila-actualiza td.estado, .pegar-resultado .cambio { color: var(--ok); font-weight: 600; }
+.pegar-resultado td.num .cambio { white-space: nowrap; }
 tr.fila-error td.estado, tr.fila-aviso td.estado { font-weight: 600; }
 .importe + .importe { border-top: 1px solid var(--borde); padding-top: 12px; }
 .importe > * + * { margin-top: 8px; }

@@ -83,14 +83,19 @@ todas juntas.
   día que se está viendo en Visitantes. Los «Total día» y la fila de títulos se saltan.
 - Los códigos se leen como al importar la plantilla (TF → TLF, 45-65 → 46-65…). Lo que no se reconoce se deja vacío y
   se avisa en la vista previa; una fila sin nº de visitantes no se registra.
-- El espacio sale de las observaciones (también los espacios extra del mes). Si hay filas nuevas sin observaciones,
-  la ventana pregunta a qué espacio van (el museo, si no se cambia); si no hay ninguna, no pregunta nada. Las que
-  tienen observaciones que no dicen a qué espacio fueron («INFO AUDITORIO»…) se quedan sin espacio.
-- Lo que ya está registrado no se repite: si se pega dos veces lo mismo, la segunda vez no se apunta nada.
-- Si una fila ya registrada se ha corregido en el Excel y solo cambia el nº de visitantes (mismo día, hora, contacto,
-  edad, procedencia, tipo, servicio, cómo ha conocido el centro y observaciones), se cambia el nº de la que hay en vez
-  de apuntar otra; la vista previa lo enseña («3 → 5»). Si cambia cualquier otra cosa, es otra visita. Las que apuntó
-  un taller al pasar lista no se cambian así (las escribe el taller).
+- Lo que pone en **Observaciones** en el Excel es el espacio al que fue la visita: al pegar va a «Espacio» y no se
+  guarda como observación. Se entiende escrito como siempre («INFO MUS», «MUSEO», «EXPO TEMPORAL», «BELÉN»…) y con
+  varios a la vez («TALLER Y METEORITO», «MUS + ESCAPE BOX»). Si nombra un espacio que ese mes no existe
+  («CUENTACUENTOS», «INFO AUDITORIO»…), se crea como espacio extra del mes al registrar, como si se añadiera en
+  «Espacios extra»; la vista previa dice cuáles se van a crear.
+- Si hay filas nuevas sin nada en Observaciones, la ventana pregunta a qué espacio van (el museo, si no se cambia); si
+  no hay ninguna, no pregunta nada.
+- Lo que ya está registrado no se repite: si se pega dos veces lo mismo, la segunda vez no se apunta nada. Para saber
+  si una fila ya está se mira el día, la hora, el contacto, la edad, la procedencia, el tipo, el servicio y cómo ha
+  conocido el centro (no las observaciones: así tampoco se duplican las visitas importadas del Excel).
+- Si una fila ya registrada se ha corregido en el Excel en el nº de visitantes o en el espacio, se corrige la que hay
+  en vez de apuntar otra; la vista previa lo enseña («3 → 5»). Si cambia cualquier otra cosa, es otra visita. Las que
+  apuntó un taller al pasar lista no se cambian así (las escribe el taller).
 - Antes de guardar se relee la hoja, por si otro ordenador acaba de apuntar o cambiar esas mismas filas.
 
 Las fechas y horas escritas a mano en la hoja se leen bien aunque Google las guarde como fecha. Los cambios se
@@ -242,7 +247,7 @@ node tests/espacios-mes.mjs   # espacios extra de un mes: solo salen en su mes, 
 node tests/espacios-excel.mjs # Datos Estadísticos: el espacio sale de las observaciones (el belén es la exposición temporal)
 node tests/estadisticas.mjs   # espacios (también los de información) e incidencias en Estadísticas
 node tests/excel-anio.mjs     # Excel del año: una hoja por mes, igual que la del mes, y se vuelve a importar igual
-node tests/pegar.mjs          # pegar filas copiadas del Excel en Visitantes: columnas, fechas, totales, repetidas y corregidas
+node tests/pegar.mjs          # pegar filas copiadas del Excel en Visitantes: columnas, fechas, totales, repetidas, corregidas y espacios nuevos
 node tests/ano-completo.mjs   # un año entero con dos ordenadores a la vez: todo lo apuntado, cruzado y comprobado
 ```
 

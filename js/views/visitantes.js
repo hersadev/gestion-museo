@@ -117,12 +117,13 @@ export function render(ctx) {
   };
 
   // --- pegar filas copiadas del Excel de Datos Estadísticos ---
-  // Las filas nuevas se registran; las que ya están, no se repiten, y las que solo cambian en el nº de visitantes
-  // (corregido en el Excel) cambian el nº de la que hay.
+  // Las filas nuevas se registran; las que ya están, no se repiten, y las que solo cambian en el nº de visitantes o en
+  // el espacio (corregidas en el Excel) corrigen la que hay. Lo que pone en Observaciones en el Excel es el espacio:
+  // si es uno que ese mes no existe, se crea como espacio extra del mes.
   const pegar = (textoInicial = '') => {
     const area = h('textarea', { class: 'texto-largo pegar-area', rows: 5, 'aria-label': 'Filas copiadas del Excel', spellcheck: 'false',
       placeholder: 'Pega aquí las filas copiadas del Excel (⌘V o Ctrl+V)' }, textoInicial);
-    // A qué espacio van las filas nuevas sin observaciones: solo se pregunta si hay alguna.
+    // A qué espacio van las filas nuevas que en el Excel no tienen nada en Observaciones: solo se pregunta si hay alguna.
     const fEsp = formulario([{ k: 'espacio', etiqueta: 'Espacio', tipo: 'casillas', opciones: opciones('espacio', espacios), ancho: 4, inicial: 'MUS' }]);
     fEsp.el.classList.add('form-ancha');
     const etiquetaEsp = fEsp.el.querySelector('.etiqueta');
@@ -135,14 +136,20 @@ export function render(ctx) {
       intentar(async () => {
         // Por si el otro ordenador acaba de apuntar o cambiar algo de esto: se compara con lo último.
         await almacen.refrescar(['visitantes', 'espaciosMes']).catch(() => {});
-        const r = analizar(texto, espacioDefecto), repetidas = r.filas.filter((f) => f.repetida).length;
+        let r = analizar(texto, espacioDefecto);
         if (!r.registrar.length && !r.actualizar.length) return toast('No ha cambiado nada: esas filas ya estaban registradas');
+        // Primero los espacios nuevos (como al añadirlos en «Espacios extra»); luego, ya con ellos, las visitas.
+        const creados = r.espaciosNuevos;
+        for (const e of creados) await anadirEspacio(almacen, e.mes, e.nombre);
+        if (creados.length) r = analizar(texto, espacioDefecto);
+        const repetidas = r.filas.filter((f) => f.repetida).length;
         await almacen.lote(async () => {
           if (r.registrar.length) await almacen.crearVarios('visitantes', r.registrar);
           if (r.actualizar.length) await almacen.actualizarVarios('visitantes', r.actualizar);
         });
         toast([r.registrar.length ? `Registradas ${plural(r.registrar.length, 'fila', 'filas')}` : '',
-          r.actualizar.length ? `${plural(r.actualizar.length, 'nº de visitantes corregido', 'nº de visitantes corregidos')}` : '',
+          r.actualizar.length ? `${plural(r.actualizar.length, 'corregida', 'corregidas')}` : '',
+          creados.length ? `${plural(creados.length, 'espacio nuevo', 'espacios nuevos')}: ${creados.map((e) => e.nombre).join(', ')}` : '',
           repetidas ? `${fmt(repetidas)} ya estaban` : ''].filter(Boolean).join(' · '));
         // Si todo es de otro día, se va a ese día para verlo.
         const fechas = [...new Set(r.filas.filter((f) => !f.error && !f.repetida).map((f) => f.reg.fecha))];
@@ -157,7 +164,11 @@ export function render(ctx) {
       const conAviso = r.filas.filter((f) => !f.error && !f.repetida && !f.actualiza && f.avisos.length).length;
       const fechas = [...new Set(r.filas.filter((f) => !f.error && !f.repetida).map((f) => f.reg.fecha))].sort();
       fEsp.el.style.display = r.sinEspacio ? '' : 'none';
-      etiquetaEsp.textContent = `${r.sinEspacio === 1 ? '1 fila nueva no tiene observaciones y no dice a qué espacio fue: ¿a cuál la apunto?' : `${fmt(r.sinEspacio)} filas nuevas no tienen observaciones y no dicen a qué espacio fueron: ¿a cuál las apunto?`}`;
+      etiquetaEsp.textContent = r.sinEspacio === 1 ? '1 fila nueva no tiene nada en Observaciones y no dice a qué espacio fue: ¿a cuál la apunto?'
+        : `${fmt(r.sinEspacio)} filas nuevas no tienen nada en Observaciones y no dicen a qué espacio fueron: ¿a cuál las apunto?`;
+      const nombreDe = (c, fecha) => r.espaciosNuevos.find((e) => e.codigo === c && e.mes === claveMes(fecha))?.nombre ?? nombreEspacio(c, espaciosDe(fecha));
+      const espaciosTexto = (lista, fecha) => varios(lista).map((x) => nombreDe(x, fecha)).join(' · ') || 'ninguno';
+      const variosMeses = new Set(r.espaciosNuevos.map((e) => e.mes)).size > 1;
       boton.disabled = !n && !c;
       boton.textContent = n && c ? `Registrar ${fmt(n)} y corregir ${fmt(c)}` : n ? `Registrar ${plural(n, 'fila', 'filas')}` : c ? `Corregir ${plural(c, 'fila', 'filas')}` : 'Registrar';
       resultado.replaceChildren(...[
@@ -166,7 +177,9 @@ export function render(ctx) {
         r.filas.length ? h('p', { class: 'pegar-resumen' },
           h('strong', {}, n || c ? [n ? plural(n, 'fila nueva', 'filas nuevas') : '', c ? plural(c, 'fila corregida', 'filas corregidas') : ''].filter(Boolean).join(' · ') : 'Nada nuevo que registrar'),
           fechas.length === 1 ? ` · ${fechaLarga(fechas[0]).toLowerCase()}` : fechas.length ? ` · ${fmt(fechas.length)} días, del ${fechaCorta(fechas[0])} al ${fechaCorta(fechas.at(-1))}` : '',
-          c ? h('span', { class: 'etq ok' }, `${plural(c, 'cambia', 'cambian')} el nº de visitantes`) : null,
+          c ? h('span', { class: 'etq ok' }, `${plural(c, 'ya registrada', 'ya registradas')} con cambios: se corrigen`) : null,
+          r.espaciosNuevos.length ? h('span', { class: 'etq ok' }, `${r.espaciosNuevos.length === 1 ? 'Se crea el espacio' : 'Se crean los espacios'} `,
+            r.espaciosNuevos.map((e) => `${e.nombre}${variosMeses ? ` (${MESES[partes(`${e.mes}-01`).m - 1].toLowerCase()})` : ''}`).join(', ')) : null,
           repetidas ? h('span', { class: 'etq' }, `${fmt(repetidas)} ya registradas: no se repiten`) : null,
           conError ? h('span', { class: 'etq error' }, `${fmt(conError)} sin nº de visitantes: no se registran`) : null,
           conAviso ? h('span', { class: 'etq aviso' }, `${fmt(conAviso)} con avisos: revísalas`) : null) : null,
@@ -175,17 +188,19 @@ export function render(ctx) {
           { t: 'M/T', v: (f) => f.reg.turno },
           { t: 'Hora', v: (f) => f.reg.hora },
           { t: 'Cont.', v: (f) => f.reg.contacto },
-          { t: 'Nº', v: (f) => (f.actualiza ? `${fmt(f.actualiza.antes)} → ${fmt(f.reg.visitantes)}` : f.reg.visitantes ? fmt(f.reg.visitantes) : ''), clase: 'num' },
+          { t: 'Nº', v: (f) => ('visitantes' in (f.actualiza?.cambios || {}) ? h('span', { class: 'cambio' }, `${fmt(f.actualiza.antes.visitantes)} → ${fmt(f.reg.visitantes)}`) : f.reg.visitantes ? fmt(f.reg.visitantes) : ''), clase: 'num' },
           { t: 'Edad', v: (f) => f.reg.edad },
           { t: 'Procedencia', v: (f) => f.reg.procedencia, clase: 'largo' },
           { t: 'Tipo', v: (f) => f.reg.tipo },
           { t: 'Serv.', v: (f) => f.reg.categoria },
           { t: 'Conoc.', v: (f) => f.reg.conocido },
-          { t: 'Espacio', v: (f) => varios(f.reg.espacio).map((x) => nombreEspacio(x, espaciosDe(f.reg.fecha))).join(' · ') },
-          { t: 'Observaciones', v: (f) => f.reg.observaciones, clase: 'largo' },
+          { t: 'Espacio', v: (f) => ('espacio' in (f.actualiza?.cambios || {}) ? h('span', { class: 'cambio' }, `${espaciosTexto(f.actualiza.antes.espacio, f.reg.fecha)} → ${espaciosTexto(f.reg.espacio, f.reg.fecha)}`)
+            : varios(f.reg.espacio).map((x) => nombreDe(x, f.reg.fecha)).join(' · ')) },
           { t: 'Revisar', v: (f) => (f.error ? `${f.error}: no se registra`
             : f.repetida ? 'Ya está registrada: no se repite'
-              : f.actualiza ? `Ya está registrada con ${plural(f.actualiza.antes, 'visitante', 'visitantes')}: se cambia a ${fmt(f.reg.visitantes)}`
+              : f.actualiza ? `Ya está registrada: se corrige ${[
+                'visitantes' in f.actualiza.cambios ? `el nº (tenía ${fmt(f.actualiza.antes.visitantes)})` : '',
+                'espacio' in f.actualiza.cambios ? `el espacio (tenía ${espaciosTexto(f.actualiza.antes.espacio, f.reg.fecha)})` : ''].filter(Boolean).join(' y ')}`
                 : f.avisos.join(' · ')), clase: 'largo estado' },
         ], r.filas, { claseFila: (f) => (f.error ? 'fila-error' : f.repetida ? 'fila-repetida' : f.actualiza ? 'fila-actualiza' : f.avisos.length ? 'fila-aviso' : null) }) : null,
       ].filter(Boolean));
@@ -196,8 +211,8 @@ export function render(ctx) {
       titulo: 'Pegar filas del Excel', ancho: 1200,
       contenido: [
         h('p', { class: 'nota' }, 'En el Excel de Datos Estadísticos, selecciona las filas (con el día y la fecha o desde cualquier otra columna), cópialas y pégalas aquí. ',
-          `Los «Total día» se saltan solos y las filas sin fecha van al ${fechaLarga(dia).toLowerCase()}. El espacio sale de las observaciones, como al importar el Excel. `,
-          'Si una fila ya está registrada y en el Excel solo ha cambiado el nº de visitantes, se corrige en la que hay.'),
+          `Los «Total día» se saltan solos y las filas sin fecha van al ${fechaLarga(dia).toLowerCase()}. Lo que pone en Observaciones es el espacio; si no existe ese mes, se crea. `,
+          'Si una fila ya está registrada y en el Excel solo ha cambiado el nº de visitantes o el espacio, se corrige en la que hay.'),
         area, fEsp.el, resultado],
       acciones: [h('button', { class: 'btn', type: 'button', onclick: () => m.cerrar() }, 'Cancelar'), boton],
     });

@@ -5,10 +5,12 @@
 // cuál mirando qué encaja en cada una. Los códigos se leen igual que al importar la plantilla (mismas erratas).
 // El día y la fecha solo están en la primera fila de cada día: las de debajo son del mismo día. Las filas de
 // «Total día» (solo el número) se saltan.
-import { DIAS, partes, diaSemana, sumarDias, turnoDeHora, varios } from './schema.js';
+// En la columna de Observaciones del Excel es donde se apunta a qué espacio fue la visita: al pegar va al espacio, no a
+// las observaciones. Si nombra un espacio que no existe en ese mes, se crea como espacio extra del mes.
+import { DIAS, partes, diaSemana, sumarDias, turnoDeHora, varios, claveMes } from './schema.js';
 import { normaliza, clasificar, tipoSugerido } from './geo.js';
 import { codigo, espaciosDeTexto, fechaDeTexto, horaDeTexto, EDAD_ERRATAS } from './excel.js';
-import { conExtras } from './espacios.js';
+import { codigoEspacio, espaciosDelMes } from './espacios.js';
 
 // Columnas de la hoja, de la A a la L.
 const COLUMNAS = ['diaSemana', 'fecha', 'turno', 'hora', 'contacto', 'visitantes', 'edad', 'procedencia', 'tipo', 'categoria', 'conocido', 'observaciones'];
@@ -65,29 +67,57 @@ export function columnaInicial(filas) {
   return puntos > 0 ? mejor : -1;
 }
 
-// Lo que identifica una visita: si se pega lo mismo otra vez, no se apunta dos veces. Sin el nº de visitantes,
-// lo que la identifica aunque en el Excel se haya corregido cuántos eran.
-const CLAVE = ['fecha', 'hora', 'contacto', 'edad', 'procedencia', 'tipo', 'categoria', 'conocido', 'observaciones'];
-const sinNumero = (r) => CLAVE.map((k) => String(r[k] ?? '').trim().toUpperCase()).join('|');
-const huella = (r) => `${sinNumero(r)}|${Number(r.visitantes) || 0}`;
+// Espacios escritos en una celda de Observaciones: «INFO MUS», «TALLER Y METEORITO», «MUS + BELÉN», «ESCAPE BOX»…
+// Se trocea por «y», «+», «,», «/»… y cada trozo se busca entre los espacios del mes (por su código o su nombre) y,
+// si no, como al importar la plantilla (MUSEO, EXPO TEMPORAL, BELÉN…). Lo que no es ninguno es un espacio nuevo.
+// espacios: [código, nombre] del mes. Devuelve { codigos, nuevos: [{ codigo, nombre }] }.
+const SEPARA = /\s+y\s+|\s+e\s+|\s*[+,/&;]\s*|\s+-\s+/i;
+const nombreNuevo = (t) => { const x = t.trim().replace(/\s+/g, ' ').toLowerCase().slice(0, 40); return x.charAt(0).toUpperCase() + x.slice(1); };
+export function espaciosDeCelda(texto, espacios) {
+  const exacto = (t) => { const c = codigoEspacio(t); return c ? espacios.find(([k, n]) => k === c || codigoEspacio(n) === c)?.[0] : undefined; };
+  const todo = exacto(texto);
+  if (todo) return { codigos: [todo], nuevos: [] };
+  const codigos = [], nuevos = [];
+  for (const parte of String(texto ?? '').split(SEPARA)) {
+    if (!codigoEspacio(parte)) continue;
+    const e = exacto(parte) || espaciosDeTexto(parte);
+    if (e) { codigos.push(...varios(e)); continue; }
+    const nuevo = { codigo: codigoEspacio(nombreNuevo(parte)), nombre: nombreNuevo(parte) };
+    nuevos.push(nuevo); codigos.push(nuevo.codigo);
+  }
+  return { codigos: [...new Set(codigos)], nuevos: nuevos.filter((n, i) => nuevos.findIndex((x) => x.codigo === n.codigo) === i) };
+}
+
+// Lo que identifica una visita para saber si ya está registrada: si se pega lo mismo otra vez no se apunta dos veces,
+// y si en el Excel se ha corregido el nº de visitantes o el espacio, se corrige la que hay. No entran las observaciones:
+// las visitas importadas del Excel tienen ahí el espacio y las pegadas no.
+const CLAVE = ['fecha', 'hora', 'contacto', 'edad', 'procedencia', 'tipo', 'categoria', 'conocido'];
+const clave = (r) => CLAVE.map((k) => String(r[k] ?? '').trim().toUpperCase()).join('|');
+const mismoEspacio = (a, b) => varios(a).sort().join(',') === varios(b).sort().join(',');
 
 /**
  * Analiza lo pegado.
  *   dia: el día elegido en Visitantes (para las filas sin fecha) · existentes: los visitantes ya registrados
- *   espaciosMes: la lista de espacios extra · espacioDefecto: el espacio de las filas que no dicen a cuál fueron
- * Devuelve { error, filas, registrar, actualizar, sinEspacio }:
- *   filas: [{ linea, reg, avisos, error, repetida, actualiza: { id, antes } | null, sinObservaciones }]
- *     (en las repetidas y las corregidas, reg lleva el espacio de la visita que ya está registrada)
- *   registrar: los registros nuevos · actualizar: [{ id, cambios: { visitantes } }] (todo igual menos el nº)
- *   sinEspacio: cuántas de las que se van a registrar no tienen observaciones (las que van a espacioDefecto)
+ *   espaciosMes: la lista de espacios extra · espacioDefecto: el espacio de las filas sin nada en Observaciones
+ * Devuelve { error, filas, registrar, actualizar, sinEspacio, espaciosNuevos }:
+ *   filas: [{ linea, reg, avisos, error, repetida, actualiza: { id, antes, cambios } | null, conEspacio }]
+ *     conEspacio: si en el Excel dice a qué espacio fue (si no, las nuevas van a espacioDefecto y las ya registradas
+ *     conservan el suyo; en las repetidas y las corregidas, reg lleva el espacio con el que quedan)
+ *   registrar: los registros nuevos · actualizar: [{ id, cambios: { visitantes?, espacio? } }]
+ *   sinEspacio: cuántas de las que se van a registrar no dicen a qué espacio fueron
+ *   espaciosNuevos: [{ mes: 'AAAA-MM', codigo, nombre }] los espacios extra que hay que crear para ellas
  */
+const VACIO = { error: '', filas: [], registrar: [], actualizar: [], sinEspacio: 0, espaciosNuevos: [] };
 export function analizarPegado(texto, { dia, existentes = [], espaciosMes = [], espacioDefecto = '' } = {}) {
   const todas = leerTabla(texto);
-  if (!todas.length) return { error: '', filas: [], registrar: [], actualizar: [], sinEspacio: 0 };
+  if (!todas.length) return VACIO;
   const datos = todas.map((celdas, i) => ({ celdas, linea: i + 1 })).filter(({ celdas }) => !esCabecera(celdas));
   const ini = columnaInicial(datos.map((d) => d.celdas));
-  if (ini < 0) return { error: 'No se reconocen las columnas de Datos Estadísticos. Copia las filas de la hoja, por lo menos de «Contacto» a «Cómo ha conocido el centro».', filas: [], registrar: [], actualizar: [], sinEspacio: 0 };
+  if (ini < 0) return { ...VACIO, error: 'No se reconocen las columnas de Datos Estadísticos. Copia las filas de la hoja, por lo menos de «Contacto» a «Cómo ha conocido el centro».' };
 
+  const espaciosDe = new Map(); // mes → [código, nombre] (los del mes y los nuevos que van saliendo)
+  const delMes = (mes) => { if (!espaciosDe.has(mes)) espaciosDe.set(mes, espaciosDelMes(espaciosMes, mes)); return espaciosDe.get(mes); };
+  const nuevosEspacios = new Map(); // 'AAAA-MM|CÓDIGO' → { mes, codigo, nombre }
   const anio = partes(dia).y;
   let fecha = '';
   const filas = [];
@@ -121,56 +151,58 @@ export function analizarPegado(texto, { dia, existentes = [], espaciosMes = [], 
       edad: codigo('edad', v.edad, aviso), procedencia,
       tipo: codigo('tipo', v.tipo, aviso) || (v.tipo ? '' : tipoSugerido(procedencia)),
       categoria: codigo('categoria', v.categoria, aviso), conocido: codigo('conocido', v.conocido, aviso),
-      observaciones: v.observaciones, espacio: espaciosDeTexto(v.observaciones),
+      observaciones: '', espacio: '',
     };
+    const mes = claveMes(reg.fecha), { codigos, nuevos } = espaciosDeCelda(v.observaciones, delMes(mes));
+    for (const n of nuevos) { nuevosEspacios.set(`${mes}|${n.codigo}`, { mes, ...n }); delMes(mes).push([n.codigo, n.nombre]); }
+    reg.espacio = codigos.join(', ');
     for (const [k, t] of [['contacto', 'contacto'], ['edad', 'edad'], ['procedencia', 'procedencia'], ['tipo', 'tipo de visitante'], ['categoria', 'servicio'], ['conocido', 'cómo ha conocido el centro']]) {
       if (!v[k] && !reg[k]) aviso(`falta ${t}`);
     }
     if (!hora && !v.hora) aviso('sin hora');
     const error = !visitantes ? `nº de visitantes «${v.visitantes}» no válido` : '';
-    filas.push({ linea, reg, avisos, error, repetida: false, actualiza: null, sinObservaciones: false });
+    filas.push({ linea, reg, avisos, error, repetida: false, actualiza: null, conEspacio: !!codigos.length });
   }
 
-  // Espacios: los que nombran las observaciones (también los extra del mes). Las filas sin observaciones van al
-  // espacio elegido para ellas; las que tienen observaciones que no dicen a qué espacio fueron («INFO AUDITORIO»…) se
-  // quedan sin espacio, como al importar la plantilla.
-  const conEspacio = conExtras(filas.map((f) => f.reg), espaciosMes);
-  filas.forEach((f, i) => {
-    f.reg = conEspacio[i];
-    f.sinObservaciones = !f.reg.observaciones.trim() && !varios(f.reg.espacio).length;
-  });
-
-  // Lo que ya está registrado (p. ej. si se pega dos veces lo mismo) no se vuelve a apuntar. Se cuenta cuántas veces
-  // está cada visita: dos filas iguales en el Excel son dos visitas si en la app solo hay una.
-  // Primero las iguales del todo; con las visitas que quedan, las que solo cambian en el nº de visitantes (se ha
-  // corregido en el Excel): se cambia el nº de la que ya hay en vez de apuntar otra. Las que apuntó un taller al
+  // Lo que ya está registrado. Primero las iguales del todo (no se repiten: dos filas iguales en el Excel son dos
+  // visitas si en la app solo hay una); con las visitas que quedan, las que solo cambian en el nº de visitantes o en
+  // el espacio (corregidas en el Excel): se corrige la que hay en vez de apuntar otra. Las que apuntó un taller al
   // pasar lista no se cambian: las escribe el taller.
   const fechas = new Set(filas.map((f) => f.reg.fecha));
   const libres = existentes.filter((r) => fechas.has(r.fecha));
   const usadas = new Set();
-  const buscar = (clave, cond) => libres.find((r) => !usadas.has(r) && cond(r) && clave(r));
+  const buscar = (cond) => { const r = libres.find((x) => !usadas.has(x) && cond(x)); if (r) usadas.add(r); return r; };
   for (const f of filas) {
     if (f.error) continue;
-    const k = huella(f.reg), r = buscar((x) => huella(x) === k, () => true);
-    // Se enseña con el espacio que ya tiene.
-    if (r) { f.repetida = true; f.reg = { ...f.reg, espacio: r.espacio }; usadas.add(r); }
+    const k = clave(f.reg);
+    const r = buscar((x) => clave(x) === k && Number(x.visitantes) === f.reg.visitantes && (!f.conEspacio || mismoEspacio(x.espacio, f.reg.espacio)));
+    if (r) { f.repetida = true; f.reg = { ...f.reg, espacio: r.espacio }; }
   }
   for (const f of filas) {
     if (f.error || f.repetida) continue;
-    const k = sinNumero(f.reg), r = buscar((x) => sinNumero(x) === k, (x) => !x.origen);
-    if (r) { f.actualiza = { id: r.id, antes: Number(r.visitantes) || 0 }; f.reg = { ...f.reg, espacio: r.espacio }; usadas.add(r); }
+    const k = clave(f.reg), r = buscar((x) => clave(x) === k && !x.origen);
+    if (!r) continue;
+    const cambios = {};
+    if (Number(r.visitantes) !== f.reg.visitantes) cambios.visitantes = f.reg.visitantes;
+    if (f.conEspacio && !mismoEspacio(r.espacio, f.reg.espacio)) cambios.espacio = f.reg.espacio;
+    f.actualiza = { id: r.id, antes: { visitantes: Number(r.visitantes) || 0, espacio: r.espacio }, cambios };
+    if (!f.conEspacio) f.reg = { ...f.reg, espacio: r.espacio };
   }
 
   const nuevas = filas.filter((f) => !f.error && !f.repetida && !f.actualiza);
   for (const f of nuevas) {
-    if (varios(f.reg.espacio).length) continue;
-    if (f.sinObservaciones && espacioDefecto) f.reg = { ...f.reg, espacio: espacioDefecto };
+    if (f.conEspacio) continue;
+    if (espacioDefecto) f.reg = { ...f.reg, espacio: espacioDefecto };
     else f.avisos.push('sin espacio');
   }
+  // Solo se crean los espacios nuevos que de verdad se van a usar (no los de filas ya registradas o con error).
+  const usan = [...nuevas, ...filas.filter((f) => f.actualiza?.cambios.espacio)];
+  const espaciosNuevos = [...nuevosEspacios.values()].filter((e) => usan.some((f) => claveMes(f.reg.fecha) === e.mes && varios(f.reg.espacio).includes(e.codigo)));
   return {
     error: '', filas,
     registrar: nuevas.map((f) => f.reg),
-    actualizar: filas.filter((f) => f.actualiza).map((f) => ({ id: f.actualiza.id, cambios: { visitantes: f.reg.visitantes } })),
-    sinEspacio: nuevas.filter((f) => f.sinObservaciones).length,
+    actualizar: filas.filter((f) => f.actualiza && Object.keys(f.actualiza.cambios).length).map((f) => ({ id: f.actualiza.id, cambios: f.actualiza.cambios })),
+    sinEspacio: nuevas.filter((f) => !f.conEspacio).length,
+    espaciosNuevos,
   };
 }

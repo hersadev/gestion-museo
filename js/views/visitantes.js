@@ -49,7 +49,7 @@ const limpiar = (v) => ({ ...v, procedencia: v.procedencia.toUpperCase() });
 
 const dato = (etiqueta, valor, detalle, clase = '', extra = null) => h('div', { class: `dato ${clase}` }, h('span', { class: 'dato-etiqueta' }, etiqueta), h('span', { class: 'dato-valor' }, valor), detalle ? h('span', { class: 'dato-detalle' }, detalle) : null, extra);
 
-// Auditorio y Taller no llevan el reparto por turnos: tienen su propia hora.
+// Auditorio y Taller no llevan el reparto por turnos: tienen su propia hora. El total del día sí lo lleva, con todos.
 const SIN_TURNOS = new Set(['AUD', 'TAL']);
 const NS = 'http://www.w3.org/2000/svg';
 const iconoReloj = () => {
@@ -78,12 +78,13 @@ function porTurnos(nombre, { M, T }) {
 // Visitantes del día por espacio (los de siempre y los extra del mes). Quien va a varios cuenta en cada uno, así
 // que la suma puede pasar del total.
 function desglose(delDia, total, espacios) {
-  const turnos = (codigo) => delDia.filter((r) => varios(r.espacio).includes(codigo)).reduce((s, r) => { s[turnoDe(r)] += num(r.visitantes); return s; }, { M: 0, T: 0 });
+  const reparto = (lista) => lista.reduce((s, r) => { s[turnoDe(r)] += num(r.visitantes); return s; }, { M: 0, T: 0 });
+  const turnos = (codigo) => reparto(delDia.filter((r) => varios(r.espacio).includes(codigo)));
   const sinEspacio = delDia.filter((r) => !varios(r.espacio).length).reduce((s, r) => s + num(r.visitantes), 0);
   const repartidos = delDia.some((r) => varios(r.espacio).length > 1);
   return h('section', { class: 'desglose', 'aria-label': 'Visitantes del día por espacio' },
     h('div', { class: 'datos espacios' },
-      dato('Total del día', fmt(total), `${fmt(delDia.length)} ${delDia.length === 1 ? 'registro' : 'registros'}`, 'total'),
+      dato('Total del día', fmt(total), `${fmt(delDia.length)} ${delDia.length === 1 ? 'registro' : 'registros'}`, 'total', total ? porTurnos('Total del día', reparto(delDia)) : null),
       espacios.map(([codigo, nombre]) => {
         const t = turnos(codigo), v = t.M + t.T;
         return dato(nombre, fmt(v), total ? pct(v, total, 0) : null, BASE_ESPACIO.has(codigo) ? '' : 'extra', v && !SIN_TURNOS.has(codigo) ? porTurnos(nombre, t) : null);

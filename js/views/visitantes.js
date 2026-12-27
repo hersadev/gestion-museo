@@ -66,6 +66,20 @@ function desglose(delDia, total, espacios) {
 // Pegar con ⌘V / Ctrl+V en la pantalla de Visitantes (sin estar escribiendo en un campo) abre «Pegar del Excel» con lo
 // copiado. abrirPegar y pantalla son los de la última vez que se pintó la pantalla.
 let abrirPegar = null, pantalla = null;
+
+// Botones flotantes: cuando, al bajar, los de la cabecera dejan de verse, «Pegar del Excel» y «+ Nueva entrada» salen
+// abajo, siempre a mano. Se recuerda si estaban a la vista para que al redibujar (cada guardado, cada relectura) no
+// vuelvan a aparecer con su animación.
+let observador = null, flotanVisibles = false;
+function flotantes(boton, ...botones) {
+  const caja = h('div', { class: `flotantes no-imprimir${flotanVisibles ? ' visible' : ''}`, role: 'group', 'aria-label': 'Registrar visitantes' }, botones);
+  observador?.disconnect();
+  // La barra de arriba es fija: un botón tapado por ella tampoco se ve.
+  const barra = document.querySelector('.superior')?.offsetHeight || 0;
+  observador = new IntersectionObserver(([e]) => { if (!boton.isConnected) return; flotanVisibles = !e.isIntersecting; caja.classList.toggle('visible', flotanVisibles); }, { rootMargin: `-${barra}px 0px 0px 0px` });
+  observador.observe(boton);
+  return caja;
+}
 document.addEventListener('paste', (e) => {
   if (!pantalla?.isConnected || document.querySelector('dialog[open]') || e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
   const texto = e.clipboardData?.getData('text/plain') || '';
@@ -257,6 +271,8 @@ export function render(ctx) {
       { t: 'Observaciones', v: (r) => r.observaciones, clase: 'largo' },
     ], delDia, { alPulsar: editar }) : vacio('Todavía no hay registros este día.'));
 
+  const botonPegar = () => h('button', { class: 'btn', type: 'button', title: 'Registra varias visitas a la vez a partir de filas copiadas del Excel', onclick: () => pegar() }, 'Pegar del Excel');
+  const botonNueva = h('button', { class: 'btn primario', type: 'button', onclick: nueva }, '+ Nueva entrada');
   pantalla = h('div', { class: 'vista' },
     cabecera('Visitantes',
       h('div', { class: 'selector-mes' },
@@ -265,12 +281,13 @@ export function render(ctx) {
         h('button', { class: 'icono', type: 'button', 'aria-label': 'Día siguiente', onclick: () => irA(sumarDias(dia, 1)) }, '›')),
       dia !== hoyISO() ? h('button', { class: 'btn', type: 'button', onclick: () => irA(hoyISO()) }, 'Hoy') : null,
       h('button', { class: 'btn', type: 'button', onclick: () => { const p = partes(dia); estado.anio = p.y; estado.mes = p.m; ctx.ir('estadisticas'); } }, 'Estadísticas del mes'),
-      h('button', { class: 'btn', type: 'button', title: 'Registra varias visitas a la vez a partir de filas copiadas del Excel', onclick: () => pegar() }, 'Pegar del Excel'),
-      h('button', { class: 'btn primario', type: 'button', onclick: nueva }, '+ Nueva entrada')),
+      botonPegar(),
+      botonNueva),
     h('p', { class: 'subtitulo' }, fechaLarga(dia)),
     desglose(delDia, total, espacios),
     lista,
-    tarjetaEspaciosMes(ctx, mes, nombreMes));
+    tarjetaEspaciosMes(ctx, mes, nombreMes),
+    flotantes(botonNueva, botonPegar(), h('button', { class: 'btn primario', type: 'button', onclick: nueva }, '+ Nueva entrada')));
   return pantalla;
 }
 

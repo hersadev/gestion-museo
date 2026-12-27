@@ -231,6 +231,15 @@ dialog.modal::backdrop { background: rgb(20 15 10 / .45); }
 .modal-cuerpo { padding: 18px; overflow-y: auto; }
 .modal-cuerpo > * + * { margin-top: 12px; }
 .modal footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--borde); }
+/* Botones flotantes de Visitantes: salen abajo a la derecha cuando los de la cabecera ya no se ven al bajar. */
+.flotantes { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 40;
+  display: flex; gap: 8px; opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity .15s, transform .15s, visibility .15s; }
+.flotantes.visible { opacity: 1; visibility: visible; transform: none; }
+.flotantes .btn { padding: 10px 18px; border-radius: 999px; box-shadow: 0 6px 18px rgb(0 0 0 / .2); }
+/* Que no tapen lo último de la página ni los avisos. */
+body:has(.flotantes) #principal { padding-bottom: 96px; }
+body:has(.flotantes.visible) .toasts { bottom: 80px; }
+@media (prefers-reduced-motion: reduce) { .flotantes { transition: none; } }
 /* Pegar filas del Excel (Visitantes): lo pegado se ve en columnas y, debajo, cómo se va a registrar. */
 .pegar-area { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; white-space: pre; overflow-x: auto; }
 .pegar-resumen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 8px; }
@@ -328,6 +337,11 @@ details.plegable .form { margin-top: 10px; }
   .btn { min-height: 40px; }
   .btn.pequeno { min-height: 34px; padding: 5px 11px; }
   .enlace { display: inline-block; padding: 8px 0 8px 8px; margin: -8px 0; }
+
+  /* Botones flotantes: una barra abajo, a lo ancho, con los dos botones repartidos */
+  .flotantes { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); }
+  .flotantes .btn { flex: 1 1 0; min-height: 48px; }
+  body:has(.flotantes.visible) .toasts { bottom: 76px; }
 
   /* Botones de cabecera y de las tarjetas: ocupan el ancho y se reparten */
   .cabecera-acciones { width: 100%; }

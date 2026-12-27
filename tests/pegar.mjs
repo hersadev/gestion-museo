@@ -84,6 +84,30 @@ assert.deepEqual(yaUna.filas.map((f) => f.repetida), [true, false]);
 assert.equal(analizarPegado(dos, { dia, existentes: primera.registrar }).registrar.length, 0);
 assert.equal(analizarPegado(dos, { dia: '2026-04-21', existentes: primera.registrar }).registrar.length, 2, 'otro día no es la misma visita');
 
+// Corregido en el Excel el nº de visitantes de una fila ya registrada: se cambia el nº de la que hay, no se apunta otra.
+const ya = primera.registrar.map((x, i) => ({ ...x, id: `v${i}`, espacio: 'MUS' }));
+const corregida = analizarPegado(T(['M', '11:00', 'P', '5', 'F', 'MOLINA', 'R', 'L', 'Y', 'MUS'], ['M', '11:00', 'P', '2', 'F', 'MOLINA', 'R', 'L', 'Y', 'MUS']), { dia, existentes: ya });
+assert.deepEqual(corregida.filas.map((f) => [f.repetida, f.actualiza?.id ?? null, f.actualiza?.antes ?? null]), [[false, 'v1', 2], [true, null, null]],
+  'primero se casan las iguales del todo; la corregida, con la que queda');
+assert.deepEqual(corregida.actualizar, [{ id: 'v1', cambios: { visitantes: 5 } }]);
+assert.equal(corregida.registrar.length, 0);
+// Si cambia algo más que el nº (otra hora), es otra visita.
+assert.equal(analizarPegado(T(['M', '11:05', 'P', '5', 'F', 'MOLINA', 'R', 'L', 'Y', 'MUS']), { dia, existentes: ya }).registrar.length, 1);
+// Las que apuntó un taller al pasar lista no se tocan.
+const deTaller = analizarPegado(T(['M', '11:00', 'P', '5', 'F', 'MOLINA', 'R', 'L', 'Y', 'MUS']), { dia, existentes: [{ ...ya[0], origen: 'ins1' }] });
+assert.deepEqual([deTaller.actualizar.length, deTaller.registrar.length], [0, 1]);
+
+// Cuántas de las nuevas no tienen observaciones (para preguntar a qué espacio van); las corregidas conservan el suyo.
+const sinObs = T(['M', '12:00', 'P', '1', 'D', 'MOLINA', 'R', 'L', 'Y', ''], ['M', '12:30', 'P', '1', 'D', 'MOLINA', 'R', 'L', 'Y', 'MUS'], ['M', '13:00', 'P', '4', 'D', 'MOLINA', 'R', 'L', 'Y', '']);
+const regSinObs = { fecha: dia, turno: 'M', hora: '13:00', contacto: 'P', visitantes: 3, edad: 'D', procedencia: 'MOLINA', tipo: 'R', categoria: 'L', conocido: 'Y', observaciones: '', espacio: 'EXP', id: 'x' };
+const so = analizarPegado(sinObs, { dia, existentes: [regSinObs], espacioDefecto: 'MET' });
+assert.equal(so.sinEspacio, 1);
+assert.deepEqual(so.registrar.map((x) => x.espacio), ['MET', 'MUS']);
+assert.deepEqual(so.actualizar, [{ id: 'x', cambios: { visitantes: 4 } }], 'solo cambia el nº: el espacio se queda');
+assert.equal(so.filas[2].reg.espacio, 'EXP', 'y se enseña el que tiene');
+assert.equal(corregida.filas[1].reg.espacio, 'MUS', 'las repetidas, con el espacio que ya tienen');
+assert.equal(analizarPegado(T(['M', '12:30', 'P', '1', 'D', 'MOLINA', 'R', 'L', 'Y', 'MUS']), { dia }).sinEspacio, 0);
+
 // El nombre del día sin la fecha: el siguiente día con ese nombre.
 const sinFecha = analizarPegado(T(['LUNES', '20/04/2026', 'M', '10:00', 'P', '1', 'D', 'MOLINA', 'R', 'L', 'Y', ''], ['MIÉRCOLES', '', 'M', '10:00', 'P', '1', 'D', 'MOLINA', 'R', 'L', 'Y', '']), { dia });
 assert.deepEqual(sinFecha.registrar.map((x) => x.fecha), ['2026-04-20', '2026-04-22']);

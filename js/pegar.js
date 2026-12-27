@@ -65,21 +65,28 @@ export function columnaInicial(filas) {
   return puntos > 0 ? mejor : -1;
 }
 
-// Lo que identifica una visita para no apuntarla dos veces si se pega lo mismo otra vez.
-const huella = (r) => ['fecha', 'hora', 'contacto', 'visitantes', 'edad', 'procedencia', 'tipo', 'categoria', 'conocido', 'observaciones'].map((k) => String(r[k] ?? '').trim().toUpperCase()).join('|');
+// Lo que identifica una visita: si se pega lo mismo otra vez, no se apunta dos veces. Sin el nº de visitantes,
+// lo que la identifica aunque en el Excel se haya corregido cuántos eran.
+const CLAVE = ['fecha', 'hora', 'contacto', 'edad', 'procedencia', 'tipo', 'categoria', 'conocido', 'observaciones'];
+const sinNumero = (r) => CLAVE.map((k) => String(r[k] ?? '').trim().toUpperCase()).join('|');
+const huella = (r) => `${sinNumero(r)}|${Number(r.visitantes) || 0}`;
 
 /**
  * Analiza lo pegado.
  *   dia: el día elegido en Visitantes (para las filas sin fecha) · existentes: los visitantes ya registrados
  *   espaciosMes: la lista de espacios extra · espacioDefecto: el espacio de las filas que no dicen a cuál fueron
- * Devuelve { error, filas: [{ linea, reg, avisos, error, repetida }], registrar: [registros] }.
+ * Devuelve { error, filas, registrar, actualizar, sinEspacio }:
+ *   filas: [{ linea, reg, avisos, error, repetida, actualiza: { id, antes } | null, sinObservaciones }]
+ *     (en las repetidas y las corregidas, reg lleva el espacio de la visita que ya está registrada)
+ *   registrar: los registros nuevos · actualizar: [{ id, cambios: { visitantes } }] (todo igual menos el nº)
+ *   sinEspacio: cuántas de las que se van a registrar no tienen observaciones (las que van a espacioDefecto)
  */
 export function analizarPegado(texto, { dia, existentes = [], espaciosMes = [], espacioDefecto = '' } = {}) {
   const todas = leerTabla(texto);
-  if (!todas.length) return { error: '', filas: [], registrar: [] };
+  if (!todas.length) return { error: '', filas: [], registrar: [], actualizar: [], sinEspacio: 0 };
   const datos = todas.map((celdas, i) => ({ celdas, linea: i + 1 })).filter(({ celdas }) => !esCabecera(celdas));
   const ini = columnaInicial(datos.map((d) => d.celdas));
-  if (ini < 0) return { error: 'No se reconocen las columnas de Datos Estadísticos. Copia las filas de la hoja, por lo menos de «Contacto» a «Cómo ha conocido el centro».', filas: [], registrar: [] };
+  if (ini < 0) return { error: 'No se reconocen las columnas de Datos Estadísticos. Copia las filas de la hoja, por lo menos de «Contacto» a «Cómo ha conocido el centro».', filas: [], registrar: [], actualizar: [], sinEspacio: 0 };
 
   const anio = partes(dia).y;
   let fecha = '';
@@ -121,7 +128,7 @@ export function analizarPegado(texto, { dia, existentes = [], espaciosMes = [], 
     }
     if (!hora && !v.hora) aviso('sin hora');
     const error = !visitantes ? `nº de visitantes «${v.visitantes}» no válido` : '';
-    filas.push({ linea, reg, avisos, error, repetida: false });
+    filas.push({ linea, reg, avisos, error, repetida: false, actualiza: null, sinObservaciones: false });
   }
 
   // Espacios: los que nombran las observaciones (también los extra del mes). Las filas sin observaciones van al
@@ -130,20 +137,40 @@ export function analizarPegado(texto, { dia, existentes = [], espaciosMes = [], 
   const conEspacio = conExtras(filas.map((f) => f.reg), espaciosMes);
   filas.forEach((f, i) => {
     f.reg = conEspacio[i];
-    if (varios(f.reg.espacio).length) return;
-    if (!f.reg.observaciones && espacioDefecto) f.reg = { ...f.reg, espacio: espacioDefecto };
-    else f.avisos.push('sin espacio');
+    f.sinObservaciones = !f.reg.observaciones.trim() && !varios(f.reg.espacio).length;
   });
 
   // Lo que ya está registrado (p. ej. si se pega dos veces lo mismo) no se vuelve a apuntar. Se cuenta cuántas veces
   // está cada visita: dos filas iguales en el Excel son dos visitas si en la app solo hay una.
+  // Primero las iguales del todo; con las visitas que quedan, las que solo cambian en el nº de visitantes (se ha
+  // corregido en el Excel): se cambia el nº de la que ya hay en vez de apuntar otra. Las que apuntó un taller al
+  // pasar lista no se cambian: las escribe el taller.
   const fechas = new Set(filas.map((f) => f.reg.fecha));
-  const yaHay = new Map();
-  for (const r of existentes) if (fechas.has(r.fecha)) { const k = huella(r); yaHay.set(k, (yaHay.get(k) || 0) + 1); }
+  const libres = existentes.filter((r) => fechas.has(r.fecha));
+  const usadas = new Set();
+  const buscar = (clave, cond) => libres.find((r) => !usadas.has(r) && cond(r) && clave(r));
   for (const f of filas) {
     if (f.error) continue;
-    const k = huella(f.reg), n = yaHay.get(k) || 0;
-    if (n) { f.repetida = true; yaHay.set(k, n - 1); }
+    const k = huella(f.reg), r = buscar((x) => huella(x) === k, () => true);
+    // Se enseña con el espacio que ya tiene.
+    if (r) { f.repetida = true; f.reg = { ...f.reg, espacio: r.espacio }; usadas.add(r); }
   }
-  return { error: '', filas, registrar: filas.filter((f) => !f.error && !f.repetida).map((f) => f.reg) };
+  for (const f of filas) {
+    if (f.error || f.repetida) continue;
+    const k = sinNumero(f.reg), r = buscar((x) => sinNumero(x) === k, (x) => !x.origen);
+    if (r) { f.actualiza = { id: r.id, antes: Number(r.visitantes) || 0 }; f.reg = { ...f.reg, espacio: r.espacio }; usadas.add(r); }
+  }
+
+  const nuevas = filas.filter((f) => !f.error && !f.repetida && !f.actualiza);
+  for (const f of nuevas) {
+    if (varios(f.reg.espacio).length) continue;
+    if (f.sinObservaciones && espacioDefecto) f.reg = { ...f.reg, espacio: espacioDefecto };
+    else f.avisos.push('sin espacio');
+  }
+  return {
+    error: '', filas,
+    registrar: nuevas.map((f) => f.reg),
+    actualizar: filas.filter((f) => f.actualiza).map((f) => ({ id: f.actualiza.id, cambios: { visitantes: f.reg.visitantes } })),
+    sinEspacio: nuevas.filter((f) => f.sinObservaciones).length,
+  };
 }

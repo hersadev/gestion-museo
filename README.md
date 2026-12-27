@@ -83,11 +83,15 @@ todas juntas.
   día que se está viendo en Visitantes. Los «Total día» y la fila de títulos se saltan.
 - Los códigos se leen como al importar la plantilla (TF → TLF, 45-65 → 46-65…). Lo que no se reconoce se deja vacío y
   se avisa en la vista previa; una fila sin nº de visitantes no se registra.
-- El espacio sale de las observaciones (también los espacios extra del mes). Las filas sin observaciones van al
-  espacio que se elija en la ventana (el museo, si no se cambia); las que tienen observaciones que no dicen a qué
-  espacio fueron («INFO AUDITORIO»…) se quedan sin espacio.
-- Lo que ya está registrado no se repite: si se pega dos veces lo mismo, la segunda vez no se apunta nada. Antes de
-  guardar se relee la hoja, por si otro ordenador acaba de apuntar esas mismas filas.
+- El espacio sale de las observaciones (también los espacios extra del mes). Si hay filas nuevas sin observaciones,
+  la ventana pregunta a qué espacio van (el museo, si no se cambia); si no hay ninguna, no pregunta nada. Las que
+  tienen observaciones que no dicen a qué espacio fueron («INFO AUDITORIO»…) se quedan sin espacio.
+- Lo que ya está registrado no se repite: si se pega dos veces lo mismo, la segunda vez no se apunta nada.
+- Si una fila ya registrada se ha corregido en el Excel y solo cambia el nº de visitantes (mismo día, hora, contacto,
+  edad, procedencia, tipo, servicio, cómo ha conocido el centro y observaciones), se cambia el nº de la que hay en vez
+  de apuntar otra; la vista previa lo enseña («3 → 5»). Si cambia cualquier otra cosa, es otra visita. Las que apuntó
+  un taller al pasar lista no se cambian así (las escribe el taller).
+- Antes de guardar se relee la hoja, por si otro ordenador acaba de apuntar o cambiar esas mismas filas.
 
 Las fechas y horas escritas a mano en la hoja se leen bien aunque Google las guarde como fecha. Los cambios se
 envían de uno en uno y en orden; si Google pide esperar, la app lo reintenta sola unos segundos después.
@@ -238,7 +242,7 @@ node tests/espacios-mes.mjs   # espacios extra de un mes: solo salen en su mes, 
 node tests/espacios-excel.mjs # Datos Estadísticos: el espacio sale de las observaciones (el belén es la exposición temporal)
 node tests/estadisticas.mjs   # espacios (también los de información) e incidencias en Estadísticas
 node tests/excel-anio.mjs     # Excel del año: una hoja por mes, igual que la del mes, y se vuelve a importar igual
-node tests/pegar.mjs          # pegar filas copiadas del Excel en Visitantes: columnas, fechas, totales y repetidas
+node tests/pegar.mjs          # pegar filas copiadas del Excel en Visitantes: columnas, fechas, totales, repetidas y corregidas
 node tests/ano-completo.mjs   # un año entero con dos ordenadores a la vez: todo lo apuntado, cruzado y comprobado
 ```
 

@@ -35,6 +35,10 @@ assert.equal(g.extranjeros, 4, 'Namibia, Kenia y Vietnam son extranjeros');
 assert.equal(g.espanoles, 4, 'Granada es la provincia, no el país');
 assert.equal(g.molina, 2, 'una pedanía de Molina cuenta como Molina');
 assert.deepEqual(g.municipios, [{ nombre: 'Murcia', n: 1 }], 'Espinardo es Murcia');
+const c = calcular({ visitantes: [p('POZO ESTRECHO', 3), p('Santa Lucía'), p('PURIAS', 2), p('LA PALMA'), p('PALMA')] }, 2026, 12);
+assert.deepEqual(c.municipios, [{ nombre: 'Cartagena', n: 5 }, { nombre: 'Lorca', n: 2 }], 'pedanías de Cartagena y Lorca');
+assert.deepEqual(c.provincias, [{ nombre: 'Baleares', n: 1 }], 'Palma es Mallorca; La Palma, Cartagena');
+assert.equal(c.extranjeros, 0, 'Santa Lucía es el barrio de Cartagena, no el país');
 assert.deepEqual(g.sinClasificar, [{ nombre: 'MURCAI', n: 1 }], 'lo que no se reconoce sigue avisando');
 
 console.log('Estadísticas de espacios, incidencias y procedencias: todo correcto.');

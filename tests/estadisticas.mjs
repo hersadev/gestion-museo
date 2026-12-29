@@ -27,4 +27,14 @@ assert.equal(s.incidencias.sinCumplimiento, 2);
 assert.equal(s.incidencias.sinFoto, 2);
 assert.deepEqual(s.incidencias.lugares, [{ nombre: 'Sala del meteorito', n: 2 }, { nombre: 'Auditorio', n: 1 }], 'por lugar, el de más incidencias primero');
 assert.equal(calcular({}, 2026, 12).incidencias.total, 0, 'sin datos no falla');
-console.log('Estadísticas de espacios e incidencias: todo correcto.');
+
+// Procedencias: cualquier país cuenta como extranjero; lo de España, como español.
+const p = (procedencia, n = 1) => ({ fecha: '2026-12-05', hora: '10:00', visitantes: n, procedencia });
+const g = calcular({ visitantes: [p('NAMIBIA', 2), p('Kenya'), p('VIETNAM'), p('GRANADA'), p('MOLINA'), p('ESPINARDO'), p('El Llano de Molina'), p('MURCAI')] }, 2026, 12);
+assert.equal(g.extranjeros, 4, 'Namibia, Kenia y Vietnam son extranjeros');
+assert.equal(g.espanoles, 4, 'Granada es la provincia, no el país');
+assert.equal(g.molina, 2, 'una pedanía de Molina cuenta como Molina');
+assert.deepEqual(g.municipios, [{ nombre: 'Murcia', n: 1 }], 'Espinardo es Murcia');
+assert.deepEqual(g.sinClasificar, [{ nombre: 'MURCAI', n: 1 }], 'lo que no se reconoce sigue avisando');
+
+console.log('Estadísticas de espacios, incidencias y procedencias: todo correcto.');

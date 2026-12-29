@@ -5,7 +5,8 @@ const MUNICIPIOS = ['Abanilla', 'Abarán', 'Águilas', 'Albudeite', 'Alcantarill
 
 const PROVINCIAS = ['A Coruña', 'Álava', 'Albacete', 'Alicante', 'Almería', 'Asturias', 'Ávila', 'Badajoz', 'Baleares', 'Barcelona', 'Burgos', 'Cáceres', 'Cádiz', 'Cantabria', 'Castellón', 'Ceuta', 'Ciudad Real', 'Córdoba', 'Cuenca', 'Girona', 'Granada', 'Guadalajara', 'Guipúzcoa', 'Huelva', 'Huesca', 'Jaén', 'La Rioja', 'Las Palmas', 'León', 'Lleida', 'Lugo', 'Madrid', 'Málaga', 'Melilla', 'Navarra', 'Ourense', 'Palencia', 'Pontevedra', 'Salamanca', 'Santa Cruz de Tenerife', 'Segovia', 'Sevilla', 'Soria', 'Tarragona', 'Teruel', 'Toledo', 'Valencia', 'Valladolid', 'Vizcaya', 'Zamora', 'Zaragoza'];
 
-const PAISES = ['Alemania', 'Andorra', 'Argelia', 'Argentina', 'Australia', 'Austria', 'Bélgica', 'Bolivia', 'Brasil', 'Bulgaria', 'Canadá', 'Chile', 'China', 'Colombia', 'Corea del Sur', 'Costa Rica', 'Croacia', 'Cuba', 'Dinamarca', 'Ecuador', 'Egipto', 'El Salvador', 'Eslovaquia', 'Eslovenia', 'Estados Unidos', 'Estonia', 'Filipinas', 'Finlandia', 'Francia', 'Grecia', 'Guatemala', 'Honduras', 'Hungría', 'India', 'Irlanda', 'Islandia', 'Israel', 'Italia', 'Japón', 'Letonia', 'Lituania', 'Luxemburgo', 'Malta', 'Marruecos', 'México', 'Nicaragua', 'Noruega', 'Nueva Zelanda', 'Países Bajos', 'Panamá', 'Paraguay', 'Perú', 'Polonia', 'Portugal', 'Puerto Rico', 'Reino Unido', 'República Checa', 'República Dominicana', 'Rumanía', 'Rusia', 'Senegal', 'Serbia', 'Somalia', 'Sudáfrica', 'Suecia', 'Suiza', 'Turquía', 'Ucrania', 'Uruguay', 'Venezuela'];
+// Todos los países del mundo (salvo Granada, que se confundiría con la provincia).
+const PAISES = ['Afganistán', 'Albania', 'Alemania', 'Andorra', 'Angola', 'Antigua y Barbuda', 'Arabia Saudí', 'Argelia', 'Argentina', 'Armenia', 'Australia', 'Austria', 'Azerbaiyán', 'Bahamas', 'Bangladés', 'Barbados', 'Baréin', 'Bélgica', 'Belice', 'Benín', 'Bielorrusia', 'Birmania', 'Bolivia', 'Bosnia y Herzegovina', 'Botsuana', 'Brasil', 'Brunéi', 'Bulgaria', 'Burkina Faso', 'Burundi', 'Bután', 'Cabo Verde', 'Camboya', 'Camerún', 'Canadá', 'Catar', 'Chad', 'Chile', 'China', 'Chipre', 'Colombia', 'Comoras', 'Corea del Norte', 'Corea del Sur', 'Costa de Marfil', 'Costa Rica', 'Croacia', 'Cuba', 'Dinamarca', 'Dominica', 'Ecuador', 'Egipto', 'El Salvador', 'Emiratos Árabes Unidos', 'Eritrea', 'Eslovaquia', 'Eslovenia', 'Estados Unidos', 'Estonia', 'Esuatini', 'Etiopía', 'Filipinas', 'Finlandia', 'Fiyi', 'Francia', 'Gabón', 'Gambia', 'Georgia', 'Ghana', 'Gibraltar', 'Grecia', 'Guatemala', 'Guinea', 'Guinea-Bisáu', 'Guinea Ecuatorial', 'Guyana', 'Haití', 'Honduras', 'Hong Kong', 'Hungría', 'India', 'Indonesia', 'Irak', 'Irán', 'Irlanda', 'Islandia', 'Islas Marshall', 'Islas Salomón', 'Israel', 'Italia', 'Jamaica', 'Japón', 'Jordania', 'Kazajistán', 'Kenia', 'Kirguistán', 'Kiribati', 'Kosovo', 'Kuwait', 'Laos', 'Lesoto', 'Letonia', 'Líbano', 'Liberia', 'Libia', 'Liechtenstein', 'Lituania', 'Luxemburgo', 'Macedonia del Norte', 'Madagascar', 'Malasia', 'Malaui', 'Maldivas', 'Malí', 'Malta', 'Marruecos', 'Mauricio', 'Mauritania', 'México', 'Micronesia', 'Moldavia', 'Mónaco', 'Mongolia', 'Montenegro', 'Mozambique', 'Namibia', 'Nauru', 'Nepal', 'Nicaragua', 'Níger', 'Nigeria', 'Noruega', 'Nueva Zelanda', 'Omán', 'Países Bajos', 'Pakistán', 'Palaos', 'Palestina', 'Panamá', 'Papúa Nueva Guinea', 'Paraguay', 'Perú', 'Polonia', 'Portugal', 'Puerto Rico', 'Reino Unido', 'República Centroafricana', 'República Checa', 'República del Congo', 'República Democrática del Congo', 'República Dominicana', 'Ruanda', 'Rumanía', 'Rusia', 'Samoa', 'San Cristóbal y Nieves', 'San Marino', 'San Vicente y las Granadinas', 'Santa Lucía', 'Santo Tomé y Príncipe', 'Senegal', 'Serbia', 'Seychelles', 'Sierra Leona', 'Singapur', 'Siria', 'Somalia', 'Sri Lanka', 'Sudáfrica', 'Sudán', 'Sudán del Sur', 'Suecia', 'Suiza', 'Surinam', 'Tailandia', 'Taiwán', 'Tanzania', 'Tayikistán', 'Timor Oriental', 'Togo', 'Tonga', 'Trinidad y Tobago', 'Túnez', 'Turkmenistán', 'Turquía', 'Tuvalu', 'Ucrania', 'Uganda', 'Uruguay', 'Uzbekistán', 'Vanuatu', 'Vaticano', 'Venezuela', 'Vietnam', 'Yemen', 'Yibuti', 'Zambia', 'Zimbabue'];
 
 // Formas habituales de escribirlo (ya normalizadas) → nombre canónico.
 const ALIAS = {
@@ -16,11 +17,32 @@ const ALIAS = {
   SANTANDER: 'Cantabria', OVIEDO: 'Asturias', GIJON: 'Asturias', VIGO: 'Pontevedra', ELCHE: 'Alicante', TORREVIEJA: 'Alicante', ORIHUELA: 'Alicante',
   EEUU: 'Estados Unidos', 'EE.UU.': 'Estados Unidos', 'EE UU': 'Estados Unidos', USA: 'Estados Unidos', UK: 'Reino Unido', INGLATERRA: 'Reino Unido', ESCOCIA: 'Reino Unido',
   'GRAN BRETANA': 'Reino Unido', HOLANDA: 'Países Bajos', MEJICO: 'México', RUMANIA: 'Rumanía', CHEQUIA: 'República Checa', COREA: 'Corea del Sur',
+  GALES: 'Reino Unido', 'IRLANDA DEL NORTE': 'Reino Unido', 'ESTADOS UNIDOS DE AMERICA': 'Estados Unidos', 'FEDERACION RUSA': 'Rusia',
+  'ARABIA SAUDITA': 'Arabia Saudí', BANGLADESH: 'Bangladés', BAHREIN: 'Baréin', BAREIN: 'Baréin', BIELORUSIA: 'Bielorrusia', BELARUS: 'Bielorrusia',
+  MYANMAR: 'Birmania', BOTSWANA: 'Botsuana', QATAR: 'Catar', EAU: 'Emiratos Árabes Unidos', EMIRATOS: 'Emiratos Árabes Unidos',
+  DUBAI: 'Emiratos Árabes Unidos', SUAZILANDIA: 'Esuatini', ESWATINI: 'Esuatini', FIJI: 'Fiyi', 'GUINEA BISSAU': 'Guinea-Bisáu', 'GUINEA-BISSAU': 'Guinea-Bisáu',
+  IRAQ: 'Irak', KAZAJSTAN: 'Kazajistán', KENYA: 'Kenia', KIRGUIZISTAN: 'Kirguistán', LESOTHO: 'Lesoto', MACEDONIA: 'Macedonia del Norte', MALAWI: 'Malaui',
+  MOLDOVA: 'Moldavia', PALAU: 'Palaos', PAPUA: 'Papúa Nueva Guinea', RWANDA: 'Ruanda', SURINAME: 'Surinam', 'VIET NAM': 'Vietnam',
+  DJIBOUTI: 'Yibuti', ZIMBABWE: 'Zimbabue', 'CIUDAD DEL VATICANO': 'Vaticano', 'TIMOR LESTE': 'Timor Oriental', 'COSTA MARFIL': 'Costa de Marfil',
+  GERMANY: 'Alemania', FRANCE: 'Francia', ITALY: 'Italia', ENGLAND: 'Reino Unido', NETHERLANDS: 'Países Bajos', BELGIUM: 'Bélgica', SWITZERLAND: 'Suiza',
+};
+
+// Pedanías y urbanizaciones que se escriben en lugar del municipio. Se reconocen con o sin el artículo
+// («EL PALMAR» o «PALMAR»). «Santa Cruz» no está: se confundiría con Santa Cruz de Tenerife.
+const PEDANIAS = {
+  'Molina de Segura': ['Altorreal', 'La Alcayna', 'Los Conejos', 'El Llano de Molina', 'La Ribera de Molina', 'Torrealta', 'El Fenazar', 'Los Valientes',
+    'La Hornera', 'Campotéjar', 'El Romeral', 'El Chorrico', 'La Espada', 'El Panderón', 'Comala'],
+  Murcia: ['Espinardo', 'El Palmar', 'La Alberca', 'Aljucer', 'Algezares', 'Alquerías', 'Barqueros', 'Baños y Mendigo', 'Beniaján', 'Cabezo de Torres',
+    'Cañada Hermosa', 'Cañadas de San Pedro', 'Carrascoy', 'Casillas', 'Churra', 'Cobatillas', 'Corvera', 'Los Dolores', 'El Esparragal', 'Era Alta',
+    'Gea y Truyols', 'Guadalupe', 'Javalí Nuevo', 'Javalí Viejo', 'Jerónimo y Avileses', 'La Albatalía', 'La Arboleja', 'La Ñora', 'La Raya',
+    'Llano de Brujas', 'Lobosillo', 'Los Garres', 'Los Martínez del Puerto', 'Los Ramos', 'Monteagudo', 'Nonduermas', 'Patiño', 'Puebla de Soto',
+    'Puente Tocinos', 'El Puntal', 'El Raal', 'Rincón de Beniscornia', 'Rincón de Seca', 'San Benito', 'San Ginés', 'San José de la Vega',
+    'Sangonera la Seca', 'Sangonera la Verde', 'Santiago y Zaraiche', 'Santo Ángel', 'Sucina', 'Torreagüera', 'Valladolises', 'Zarandona', 'Zeneta'],
 };
 
 export const normaliza = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
-const VACIAS = new Set(['DE', 'DEL', 'LA', 'LAS', 'LOS', 'EL']);
+const VACIAS = new Set(['DE', 'DEL', 'LA', 'LAS', 'LOS', 'EL', 'Y']);
 const palabras = (s) => normaliza(s).split(/[ -]/).filter((p) => p && !VACIAS.has(p));
 
 const indice = new Map();
@@ -33,6 +55,11 @@ for (const [ambito, nombres] of [['region', MUNICIPIOS], ['provincia', PROVINCIA
   }
 }
 for (const [alias, nombre] of Object.entries(ALIAS)) indice.set(alias, indice.get(normaliza(nombre)));
+// Sin artículos ni «y», para reconocer «LLANO MOLINA» o «PALMAR»; no pisa un nombre que ya exista.
+const sinVacias = (s) => palabras(s).join(' ');
+for (const [municipio, lugares] of Object.entries(PEDANIAS)) {
+  for (const l of lugares) for (const k of [normaliza(l), sinVacias(l)]) if (!indice.has(k)) indice.set(k, indice.get(normaliza(municipio)));
+}
 
 const cache = new Map();
 
@@ -40,7 +67,7 @@ const cache = new Map();
 export function clasificar(procedencia) {
   const clave = normaliza(procedencia);
   if (cache.has(clave)) return cache.get(clave);
-  let r = indice.get(clave);
+  let r = indice.get(clave) || indice.get(sinVacias(clave));
   if (!r && clave) {
     // Coincidencia parcial («LAS TORRES», «CARAVACA», «CAMPOS RIO»), solo si es inequívoca.
     const ps = palabras(clave);
